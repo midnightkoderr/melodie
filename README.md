@@ -1,3 +1,5 @@
+<img src="branding/icon.svg" alt="Melodie app icon" width="96">
+
 # 🎧 Melodie
 
 **Offline FOSS sleep and focus sounds for Android.** Binaural beats, colored noise and layered ambient soundscapes. No ads, no trackers, no internet permission.
