@@ -1,6 +1,6 @@
 # 🎧 Melodie
 
-**Offline FOSS sleep and focus sounds for Android.** Mix binaural beats, colored noise and ambient soundscapes. No ads, no trackers, no internet permission.
+**Offline FOSS sleep and focus sounds for Android.** Binaural beats, colored noise and layered ambient soundscapes. No ads, no trackers, no internet permission.
 
 ## ✨ Features
 
