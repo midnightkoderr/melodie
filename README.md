@@ -10,7 +10,7 @@
 - **27 ambient sounds:** rain, storm, water, nature, indoor, travel and music, each with its own volume
 - **One kind at a time:** beats, noise or ambient sounds, while ambient sounds can be layered with each other
 - **Saved mixes**, plus JSON export and import for backups
-- **Sleep timer:** 15, 30, 45 or 60 minutes, fading out over the last 30 seconds
+- **Sleep timer:** 15, 30, 45 or 60 minutes, fading out over the last 30 seconds, 1 minute or 5 minutes
 - **Background playback** with notification controls, on its own or alongside a podcast or audiobook
 - **True black theme** for night use
 

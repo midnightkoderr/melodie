@@ -239,7 +239,7 @@ private fun MelodieScreen(viewModel: MainViewModel = viewModel()) {
         }
     }
 
-    if (showTimer) TimerSheet(playback, viewModel::setTimer) { showTimer = false }
+    if (showTimer) TimerSheet(playback, settings.timerFadeSeconds, viewModel::setTimer) { showTimer = false }
     if (showCredits) CreditsSheet { showCredits = false }
     if (showSaveMix) {
         SaveMixDialog(settings.savedMixes, viewModel::saveMix) { showSaveMix = false }
@@ -675,6 +675,7 @@ private fun SettingsTab(settings: AppSettings, viewModel: MainViewModel, onShowC
                 settings.playAlongside,
                 viewModel::setPlayAlongside,
             )
+            TimerFadeSetting(settings.timerFadeSeconds, viewModel::setTimerFade)
             SettingsSwitch(
                 R.drawable.ic_vibration,
                 "Haptic feedback",
@@ -717,6 +718,39 @@ private inline fun runCatchingNoActivity(block: () -> Unit) {
     try {
         block()
     } catch (_: ActivityNotFoundException) {
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimerFadeSetting(selected: Int, onSelect: (Int) -> Unit) {
+    Column(Modifier.padding(vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Icon(
+                painterResource(R.drawable.ic_bedtime),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Column {
+                Text("Sleep timer fade", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "How slowly the sound fades out at the end",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+            TIMER_FADE_SECONDS.forEachIndexed { index, seconds ->
+                SegmentedButton(
+                    selected = seconds == selected,
+                    onClick = { onSelect(seconds) },
+                    shape = SegmentedButtonDefaults.itemShape(index, TIMER_FADE_SECONDS.size),
+                ) {
+                    Text(if (seconds < 60) "$seconds sec" else "${seconds / 60} min")
+                }
+            }
+        }
     }
 }
 
@@ -865,7 +899,7 @@ private fun TimerButton(playback: PlaybackState, onClick: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun TimerSheet(playback: PlaybackState, onSelect: (Int) -> Unit, onDismiss: () -> Unit) {
+private fun TimerSheet(playback: PlaybackState, fadeSeconds: Int, onSelect: (Int) -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 32.dp),
@@ -888,7 +922,7 @@ private fun TimerSheet(playback: PlaybackState, onSelect: (Int) -> Unit, onDismi
                 }
             }
             Text(
-                "Runs while sound is playing and fades out over the last 30 seconds.",
+                "Runs while sound is playing and fades out over the last ${formatFade(fadeSeconds)}.",
                 Modifier.padding(top = 12.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
@@ -994,6 +1028,12 @@ private fun ConfirmDialog(
 /** At most two decimals and no trailing zeros: 10 Hz, 2.5 Hz, 7.83 Hz. */
 private fun formatHz(hz: Float): String =
     NumberFormat.getNumberInstance().apply { maximumFractionDigits = 2 }.format(hz) + " Hz"
+
+private fun formatFade(seconds: Int): String = when {
+    seconds < 60 -> "$seconds seconds"
+    seconds == 60 -> "minute"
+    else -> "${seconds / 60} minutes"
+}
 
 private fun formatPercent(volume: Float): String = "${(volume * 100).roundToInt()}%"
 

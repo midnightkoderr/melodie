@@ -75,6 +75,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setPlayAlongside(enabled: Boolean) = repository.update { it.copy(playAlongside = enabled) }
 
+    fun setTimerFade(seconds: Int) = repository.update { it.copy(timerFadeSeconds = seconds) }
+
     /** Saves the current mix. An existing mix of the same name is replaced. */
     fun saveMix(name: String) {
         val cleaned = SettingsJson.cleanName(name)

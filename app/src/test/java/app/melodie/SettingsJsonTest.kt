@@ -20,14 +20,14 @@ class SettingsJsonTest {
     fun `round trip keeps everything`() {
         val rain = mix.withAmbient("rain", AmbientLevel(true, 0.7f))
         val saved = listOf(SavedMix("Night \"1\"", mix), SavedMix("Rain", rain), SavedMix("Default", Mix()))
-        val settings = AppSettings(mix, saved, haptics = false, playAlongside = true)
+        val settings = AppSettings(mix, saved, haptics = false, playAlongside = true, timerFadeSeconds = 300)
         assertEquals(settings, SettingsJson.decode(SettingsJson.encode(settings)))
     }
 
     @Test
     fun `hand edited values are clamped and unknown sounds skipped`() {
         val decoded = SettingsJson.decode(
-            """{"app":"melodie","version":1,"current":{"carrierHz":9999,"beatHz":-3,"toneVolume":"loud",
+            """{"app":"melodie","version":1,"timerFadeSeconds":7,"current":{"carrierHz":9999,"beatHz":-3,"toneVolume":"loud",
                "noiseType":"purple","ambient":{"rain":{"enabled":true,"volume":7},"volcano":{"enabled":true}}}}""",
         )
         assertEquals(
@@ -35,6 +35,7 @@ class SettingsJsonTest {
             decoded.mix,
         )
         assertEquals("haptics default to on", true, decoded.haptics)
+        assertEquals(30, decoded.timerFadeSeconds)
     }
 
     @Test

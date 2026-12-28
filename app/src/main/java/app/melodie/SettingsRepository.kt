@@ -28,6 +28,9 @@ val CARRIER_RANGE = 100f..500f
 val BEAT_RANGE = 0.5f..40f
 const val DEFAULT_AMBIENT_VOLUME = 0.5f
 
+/** All are shorter than the shortest sleep timer. */
+val TIMER_FADE_SECONDS = listOf(30, 60, 300)
+
 /** The volume is kept while a sound is off, so that switching it back on restores its level. */
 data class AmbientLevel(val enabled: Boolean, val volume: Float)
 
@@ -90,6 +93,7 @@ data class AppSettings(
     val savedMixes: List<SavedMix> = emptyList(),
     val haptics: Boolean = true,
     val playAlongside: Boolean = false,
+    val timerFadeSeconds: Int = TIMER_FADE_SECONDS.first(),
 )
 
 private val Context.dataStore by preferencesDataStore(
@@ -150,6 +154,7 @@ object SettingsJson {
         .put("version", VERSION)
         .put("haptics", settings.haptics)
         .put("playAlongside", settings.playAlongside)
+        .put("timerFadeSeconds", settings.timerFadeSeconds)
         .put("current", encodeMix(settings.mix))
         .put(
             "savedMixes",
@@ -179,6 +184,8 @@ object SettingsJson {
             }.filter { it.name.isNotEmpty() }.distinctBy { it.name },
             haptics = root.optBoolean("haptics", true),
             playAlongside = root.optBoolean("playAlongside", false),
+            timerFadeSeconds = root.optInt("timerFadeSeconds").takeIf { it in TIMER_FADE_SECONDS }
+                ?: TIMER_FADE_SECONDS.first(),
         )
     }
 

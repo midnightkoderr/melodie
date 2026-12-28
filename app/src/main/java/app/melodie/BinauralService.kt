@@ -44,14 +44,11 @@ data class PlaybackState(
     val isActive: Boolean = false,
     val timerMinutes: Int = 0,
     val timerRemainingMs: Long = 0,
+    val timerFadeMs: Long = 30_000,
 ) {
-    /** 1 until the last 30 seconds of the sleep timer, then falls linearly to 0. */
+    /** 1 until the fade at the end of the sleep timer begins, then falls linearly to 0. */
     val timerGain: Float
-        get() = if (timerMinutes == 0) 1f else (timerRemainingMs.toFloat() / TIMER_FADE_MS).coerceIn(0f, 1f)
-
-    companion object {
-        const val TIMER_FADE_MS = 30_000L
-    }
+        get() = if (timerMinutes == 0) 1f else (timerRemainingMs.toFloat() / timerFadeMs).coerceIn(0f, 1f)
 }
 
 /** How the UI talks to [BinauralService] and sees what it is doing. Main thread only. */
@@ -145,6 +142,11 @@ class BinauralService : Service() {
                 playAlongside = it
                 if (it) abandonFocus()
                 if (isPlaying) play() // Takes focus or starts watching for calls, whichever now applies.
+            }
+        }
+        scope.launch {
+            app.repository.settings.filterNotNull().map { it.timerFadeSeconds }.distinctUntilChanged().collect { seconds ->
+                controller.updateState { it.copy(timerFadeMs = seconds * 1000L) }
             }
         }
         scope.launch {
