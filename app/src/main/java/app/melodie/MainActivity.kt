@@ -214,7 +214,7 @@ private fun MelodieScreen(viewModel: MainViewModel = viewModel()) {
             Column {
                 // Also shown for a selection that is stopped, since tapping it again would switch it off.
                 if (playback.isActive || !settings.mix.isEverythingOff) {
-                    NowPlayingBar(settings.mix, playback, play, viewModel::pause, viewModel::stop)
+                    NowPlayingBar(settings, playback, play, viewModel::pause, viewModel::stop)
                 }
                 NavigationBar(containerColor = Color.Black) {
                     Tab.entries.forEach {
@@ -234,7 +234,7 @@ private fun MelodieScreen(viewModel: MainViewModel = viewModel()) {
             when (tab) {
                 Tab.TONES -> TonesTab(settings, viewModel, play, onDeleteMix = { mixToDelete = it })
                 Tab.AMBIENT -> AmbientTab(settings, viewModel, play, onDeleteMix = { mixToDelete = it })
-                Tab.SETTINGS -> SettingsTab(viewModel, onShowCredits = { showCredits = true })
+                Tab.SETTINGS -> SettingsTab(settings, viewModel, onShowCredits = { showCredits = true })
             }
         }
     }
@@ -287,7 +287,7 @@ private fun rememberPlayAction(play: () -> Unit): () -> Unit {
 /** Sits above the tabs, so that it never covers a control. */
 @Composable
 private fun NowPlayingBar(
-    mix: Mix,
+    settings: AppSettings,
     playback: PlaybackState,
     onPlay: () -> Unit,
     onPause: () -> Unit,
@@ -304,7 +304,7 @@ private fun NowPlayingBar(
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                describe(mix),
+                describe(settings.mix),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.titleSmall,
@@ -324,13 +324,13 @@ private fun NowPlayingBar(
                 Icon(painterResource(R.drawable.ic_stop), contentDescription = "Stop")
             }
         }
-        PlayPauseButton(playback.isPlaying, onClick = if (playback.isPlaying) onPause else onPlay)
+        PlayPauseButton(playback.isPlaying, settings.haptics, onClick = if (playback.isPlaying) onPause else onPlay)
     }
 }
 
 /** A circle while paused and a rounded square while playing, so that the state shows at a glance. */
 @Composable
-private fun PlayPauseButton(isPlaying: Boolean, onClick: () -> Unit) {
+private fun PlayPauseButton(isPlaying: Boolean, vibrate: Boolean, onClick: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     val interactions = remember { MutableInteractionSource() }
     val isPressed by interactions.collectIsPressedAsState()
@@ -339,7 +339,7 @@ private fun PlayPauseButton(isPlaying: Boolean, onClick: () -> Unit) {
 
     FilledIconButton(
         onClick = {
-            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+            if (vibrate) haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
             onClick()
         },
         modifier = Modifier.size(52.dp).graphicsLayer {
@@ -653,7 +653,7 @@ private fun SaveMixDialog(existing: List<SavedMix>, onSave: (String) -> Unit, on
 // region Settings
 
 @Composable
-private fun SettingsTab(viewModel: MainViewModel, onShowCredits: () -> Unit) {
+private fun SettingsTab(settings: AppSettings, viewModel: MainViewModel, onShowCredits: () -> Unit) {
     val context = LocalContext.current
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
     val exporter = rememberLauncherForActivityResult(
@@ -667,6 +667,32 @@ private fun SettingsTab(viewModel: MainViewModel, onShowCredits: () -> Unit) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(ScreenPadding),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        Section("Controls") {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .toggleable(settings.haptics, role = Role.Switch, onValueChange = viewModel::setHaptics)
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_vibration),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Column(Modifier.weight(1f)) {
+                    Text("Haptic feedback", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Vibrate lightly on play and pause",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Switch(checked = settings.haptics, onCheckedChange = null)
+            }
+        }
         Section("Backup") {
             SettingsRow(R.drawable.ic_upload, "Export backup", "Save settings and mixes to a JSON file") {
                 runCatchingNoActivity { exporter.launch("melodie-backup-${LocalDate.now()}.json") }

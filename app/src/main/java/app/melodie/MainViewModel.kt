@@ -71,6 +71,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         it.withAmbient(id, AmbientLevel(enabled = true, volume = volume))
     }
 
+    fun setHaptics(enabled: Boolean) = repository.update { it.copy(haptics = enabled) }
+
     /** Saves the current mix. An existing mix of the same name is replaced. */
     fun saveMix(name: String) {
         val cleaned = SettingsJson.cleanName(name)
