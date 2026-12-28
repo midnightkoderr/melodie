@@ -10,8 +10,9 @@
 - **Speaker mode:** a pulsing tone at the same beat frequency, for listening without headphones
 - **Brainwave presets:** Delta 2 Hz, Theta 6 Hz, Schumann 7.83 Hz, Alpha 10 Hz, SMR 14 Hz, Beta 18 Hz, Gamma 40 Hz
 - **Colored noise:** white, pink or brown, generated on the device, with a warmth slider to soften the hiss
+- **Frequency tab:** play any tone from 20 Hz to 20 kHz as a sine, square, triangle or sawtooth wave, with sweep and pulse
 - **27 ambient sounds:** rain, storm, water, nature, indoor, travel and music, each with its own volume
-- **One kind at a time:** beats, noise or ambient sounds, while ambient sounds can be layered with each other
+- **One kind at a time:** beats, noise, a frequency or ambient sounds, while ambient sounds can be layered with each other
 - **Saved mixes**, plus JSON export and import for backups
 - **Sleep timer:** 15, 30, 45 or 60 minutes, fading out over the last 30 seconds, 1 minute or 5 minutes
 - **Background playback** with notification controls, on its own or alongside a podcast or audiobook

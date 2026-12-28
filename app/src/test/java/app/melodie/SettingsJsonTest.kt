@@ -21,7 +21,8 @@ class SettingsJsonTest {
     @Test
     fun `round trip keeps everything`() {
         val rain = mix.withAmbient("rain", AmbientLevel(true, 0.7f))
-        val saved = listOf(SavedMix("Night \"1\"", mix), SavedMix("Rain", rain), SavedMix("Default", Mix()))
+        val tone = FrequencyTone(true, 1234.5f, 0.2f, Waveform.SAWTOOTH, true, 60f, 30f, true, 7.5f)
+        val saved = listOf(SavedMix("Tone", mix.withFrequency(tone)), SavedMix("Night \"1\"", mix), SavedMix("Rain", rain), SavedMix("Default", Mix()))
         val settings = AppSettings(mix, saved, haptics = false, playAlongside = true, timerFadeSeconds = 300)
         assertEquals(settings, SettingsJson.decode(SettingsJson.encode(settings)))
     }

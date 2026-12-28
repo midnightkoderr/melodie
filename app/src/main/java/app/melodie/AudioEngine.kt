@@ -12,11 +12,28 @@ import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 const val SAMPLE_RATE = 44_100
 const val FADE_MS = 50
 
 enum class NoiseType { OFF, WHITE, PINK, BROWN }
+
+enum class Waveform { SINE, SQUARE, TRIANGLE, SAWTOOTH }
+
+/** Everything the Frequency tab controls. Immutable, so the audio thread always sees a consistent set. */
+data class FrequencyTone(
+    val enabled: Boolean = false,
+    val hz: Float = 440f,
+    val volume: Float = 0.3f,
+    val waveform: Waveform = Waveform.SINE,
+    val sweep: Boolean = false,
+    val sweepEndHz: Float = 880f,
+    /** Time from [hz] to [sweepEndHz]. The sweep then returns in the same time. */
+    val sweepSeconds: Float = 10f,
+    val pulse: Boolean = false,
+    val pulseHz: Float = 4f,
+)
 
 /** Sliders are linear in the UI; squaring tracks perceived loudness far better. */
 fun sliderToGain(volume: Float): Float = volume * volume
@@ -42,6 +59,8 @@ class Synth(private val sampleRate: Int = SAMPLE_RATE) {
     /** Softens the highs of the noise: 0 leaves it as it is, 1 is the darkest. */
     @Volatile var noiseWarmth = 0f
 
+    @Volatile var frequencyTone = FrequencyTone()
+
     /** Sleep timer fade, 0..1. */
     @Volatile var masterGain = 1f
 
@@ -51,6 +70,8 @@ class Synth(private val sampleRate: Int = SAMPLE_RATE) {
     private var leftPhase = 0.0
     private var rightPhase = 0.0
     private var pulsePhase = 0.0
+
+    private val oscillator = Oscillator(sampleRate)
 
     private val fadeStep = 1000f / (FADE_MS * sampleRate)
     private var fade = 0f
@@ -93,6 +114,7 @@ class Synth(private val sampleRate: Int = SAMPLE_RATE) {
         val pinkTarget = if (noiseType == NoiseType.PINK) noiseTarget * PINK_LEVEL else 0f
         val brownTarget = if (noiseType == NoiseType.BROWN) noiseTarget * BROWN_LEVEL else 0f
         val warmthTarget = warmthCoefficientFor(noiseWarmth)
+        oscillator.configure(frequencyTone)
         val masterTarget = masterGain
         val fadeTarget = playing
 
@@ -124,8 +146,9 @@ class Synth(private val sampleRate: Int = SAMPLE_RATE) {
                 left *= envelope
                 right *= envelope
             }
-            out[i++] = toPcm((left * toneGain + noise) * gain)
-            out[i++] = toPcm((right * toneGain + noise) * gain)
+            val mono = noise + oscillator.next()
+            out[i++] = toPcm((left * toneGain + mono) * gain)
+            out[i++] = toPcm((right * toneGain + mono) * gain)
 
             // The phase carries over between buffers and frequency changes, so the wave never jumps.
             leftPhase = (leftPhase + leftStep) % TWO_PI
@@ -183,6 +206,113 @@ class Synth(private val sampleRate: Int = SAMPLE_RATE) {
         const val PINK_LEVEL = 0.8f
         const val BROWN_LEVEL = 0.8f
         const val INAUDIBLE = 1e-5f
+    }
+}
+
+/**
+ * The tone of the Frequency tab.
+ *
+ * Square and sawtooth waves drawn point by point contain harmonics above half the sample rate, which
+ * come back as false low tones. PolyBLEP and PolyBLAMP round the corners off just enough to avoid that.
+ */
+private class Oscillator(private val sampleRate: Int) {
+    private var tone = FrequencyTone()
+    private var waveform = Waveform.SINE
+
+    // All phases run from 0 to 1.
+    private var phase = 0.0
+    private var sweepPhase = 0.0
+    private var pulsePhase = 0.0
+
+    private var step = 0.0
+    private var level = 0f
+    private var untilUpdate = 0
+
+    private val glide = 1f - exp(-1f / (0.02f * sampleRate))
+    private var gain = 0f
+    private var pulse = 0f
+
+    fun configure(newTone: FrequencyTone) {
+        if (newTone.sweep && !tone.sweep) sweepPhase = 0.0
+        tone = newTone
+        if (gain < INAUDIBLE) waveform = newTone.waveform
+    }
+
+    fun next(): Float {
+        if (!tone.enabled && gain < INAUDIBLE) return 0f
+        if (untilUpdate-- <= 0) {
+            untilUpdate = UPDATE_FRAMES - 1
+            updatePitch()
+        }
+        // A new waveform waits for the old one to fade out, because jumping between shapes would click.
+        val changing = waveform != tone.waveform
+        if (changing && gain < INAUDIBLE) waveform = tone.waveform
+        val target = if (tone.enabled && !changing) level else 0f
+        gain += (target - gain) * glide
+        pulse += ((if (tone.pulse) 1f else 0f) - pulse) * glide
+
+        val envelope = 1f - pulse * (0.5f + 0.5f * cos(2 * PI * pulsePhase).toFloat())
+        val sample = shape(phase, step).toFloat() * gain * envelope
+        phase = (phase + step) % 1.0
+        pulsePhase = (pulsePhase + tone.pulseHz / sampleRate) % 1.0
+        return sample
+    }
+
+    private fun updatePitch() {
+        var hz = tone.hz.toDouble()
+        if (tone.sweep) {
+            sweepPhase = (sweepPhase + UPDATE_FRAMES / (2.0 * tone.sweepSeconds * sampleRate)) % 1.0
+            val position = 1 - abs(2 * sweepPhase - 1) // 0 to 1 and back
+            hz *= (tone.sweepEndHz / hz).pow(position) // Even in octaves, as pitch is heard.
+        }
+        step = hz / sampleRate
+        // High tones can be harmful before they sound loud, so the level falls above 1 kHz.
+        val softening = if (hz > 1000) sqrt(1000 / hz) else 1.0
+        level = (sliderToGain(tone.volume) * LEVEL * softening).toFloat()
+        if (tone.waveform == Waveform.SQUARE || tone.waveform == Waveform.SAWTOOTH) level *= BUZZY_LEVEL
+    }
+
+    private fun shape(t: Double, dt: Double): Double {
+        val sine = sin(2 * PI * t)
+        if (waveform == Waveform.SINE) return sine
+        val fundamental = sine * when (waveform) {
+            Waveform.SQUARE -> 4 / PI
+            Waveform.TRIANGLE -> 8 / (PI * PI)
+            else -> -2 / PI
+        }
+        // Near 7 kHz the harmonics leave the audible range, and what remains of any shape is a sine.
+        val blend = ((dt * sampleRate - 5500) / 1850).coerceIn(0.0, 1.0)
+        if (blend == 1.0) return fundamental
+        val wave = when (waveform) {
+            Waveform.SQUARE -> (if (t < 0.5) 1 else -1) + blep(t, dt) - blep((t + 0.5) % 1.0, dt)
+            Waveform.TRIANGLE -> {
+                val line = if (t < 0.25) 4 * t else if (t < 0.75) 2 - 4 * t else 4 * t - 4
+                line + 4 * dt * (blamp((t + 0.25) % 1.0, dt) - blamp((t + 0.75) % 1.0, dt))
+            }
+            else -> 2 * t - 1 - blep(t, dt)
+        }
+        return wave + (fundamental - wave) * blend
+    }
+
+    /** Smooths a jump at t = 0. */
+    private fun blep(t: Double, dt: Double): Double = when {
+        t < dt -> (t / dt).let { 2 * it - it * it - 1 }
+        t > 1 - dt -> ((t - 1) / dt).let { it * it + 2 * it + 1 }
+        else -> 0.0
+    }
+
+    /** Smooths a corner at t = 0. */
+    private fun blamp(t: Double, dt: Double): Double = when {
+        t < dt -> (t / dt - 1).let { -it * it * it / 3 }
+        t > 1 - dt -> ((t - 1) / dt + 1).let { it * it * it / 3 }
+        else -> 0.0
+    }
+
+    private companion object {
+        const val UPDATE_FRAMES = 16
+        const val LEVEL = 0.4f
+        const val BUZZY_LEVEL = 0.5f // Square and sawtooth waves sound much louder than a sine.
+        const val INAUDIBLE = 0.0005f
     }
 }
 

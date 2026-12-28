@@ -59,6 +59,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setNoiseWarmth(warmth: Float) = updateMix { it.copy(noiseWarmth = warmth) }
 
+    fun updateFrequency(transform: (FrequencyTone) -> FrequencyTone) =
+        updateMix { it.withFrequency(transform(it.frequency)) }
+
     fun toggleAmbient(id: String) = updateMix { mix ->
         val level = mix.ambient[id]
         val toggled = when {

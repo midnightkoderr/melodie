@@ -153,6 +153,53 @@ class SynthTest {
         assertTrue("highs", density(1f, 8000) - density(0f, 8000) < -15)
     }
 
+    private fun frequencySynth(tone: FrequencyTone) =
+        Synth().apply { frequencyTone = tone.copy(enabled = true, volume = 1f); playing = true }
+
+    @Test
+    fun `waveforms have the right pitch and level`() {
+        val expected = mapOf(
+            Waveform.SINE to 0.4,
+            Waveform.SQUARE to 0.2 * 4 / PI,
+            Waveform.TRIANGLE to 0.4 * 8 / (PI * PI),
+            Waveform.SAWTOOTH to 0.2 * 2 / PI,
+        )
+        for ((waveform, amplitude) in expected) {
+            val synth = frequencySynth(FrequencyTone(hz = 440f, waveform = waveform))
+            synth.renderSeconds(0.5)
+            val audio = synth.renderSeconds(2.0)
+            assertEquals("$waveform", amplitude, audio.channel(0).amplitudeAt(440.0), 0.01)
+            assertTrue("$waveform", audio.channel(0).contentEquals(audio.channel(1)))
+        }
+    }
+
+    @Test
+    fun `sharp waveforms have no false tones and high tones are softer`() {
+        for (waveform in listOf(Waveform.SQUARE, Waveform.SAWTOOTH)) {
+            val synth = frequencySynth(FrequencyTone(hz = 3000f, waveform = waveform))
+            synth.renderSeconds(0.5)
+            val audio = synth.renderSeconds(2.0).channel(0)
+            assertTrue("$waveform", audio.amplitudeAt(2100.0) < 0.001)
+        }
+        val high = frequencySynth(FrequencyTone(hz = 16_000f))
+        high.renderSeconds(0.5)
+        assertEquals(0.1, high.renderSeconds(1.0).channel(0).amplitudeAt(16_000.0), 0.005)
+    }
+
+    @Test
+    fun `sweep reaches the end frequency and returns`() {
+        fun FloatArray.pitch() =
+            (1 until size).count { this[it - 1] < 0 && this[it] >= 0 } * SAMPLE_RATE / size.toDouble()
+
+        val synth = frequencySynth(FrequencyTone(hz = 200f, sweep = true, sweepEndHz = 800f, sweepSeconds = 2f))
+        val audio = synth.renderSeconds(4.0).channel(0)
+        fun pitchAt(seconds: Double) =
+            (seconds * SAMPLE_RATE).toInt().let { audio.copyOfRange(it - 2205, it + 2205).pitch() }
+        assertEquals(400.0, pitchAt(1.0), 25.0)
+        assertEquals(780.0, pitchAt(2.0), 30.0)
+        assertEquals(400.0, pitchAt(3.0), 25.0)
+    }
+
     @Test
     fun `full mix rarely reaches full scale and never wraps around`() {
         val synth = Synth().apply { toneVolume = 1f; noiseVolume = 1f; playing = true }
