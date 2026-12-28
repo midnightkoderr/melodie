@@ -691,7 +691,7 @@ private fun SettingsTab(settings: AppSettings, viewModel: MainViewModel, onShowC
             }
         }
         Section("About") {
-            SettingsRow(R.drawable.ic_info, "Audio credits & FOSS licenses", "Who made the sounds", onShowCredits)
+            SettingsRow(R.drawable.ic_info, "Audio credits & FOSS licenses", "Sounds, libraries and source code", onShowCredits)
             Text(
                 "Melodie works fully offline. It has no network permission and collects nothing.",
                 Modifier.padding(top = 8.dp),
@@ -805,7 +805,15 @@ private fun CreditsSheet(onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
             item {
-                Text("Audio credits", style = MaterialTheme.typography.titleLarge)
+                CreditEntry(
+                    "Melodie",
+                    "Free software: you may use, study, share and change it. It comes with no warranty.",
+                    "https://github.com/midnightkoderr/melodie",
+                    "GNU General Public License v3",
+                    "https://www.gnu.org/licenses/gpl-3.0.html",
+                    links,
+                )
+                Text("Audio", Modifier.padding(top = 20.dp), style = MaterialTheme.typography.titleLarge)
                 Text(
                     "All recordings were changed for Melodie: trimmed, matched in loudness, crossfaded into " +
                         "loops and converted to Opus. The adapted CC BY-SA sounds are shared under the same license.",
@@ -815,21 +823,40 @@ private fun CreditsSheet(onDismiss: () -> Unit) {
                 )
             }
             items(SoundCatalog.sounds, key = { it.id }) { sound ->
-                CreditEntry(sound.name, "by ${sound.author}", sound.sourceUrl, sound.license.label, sound.license.url, links)
+                CreditEntry(
+                    sound.name,
+                    "${sound.title}, by ${sound.author}",
+                    sound.sourceUrl,
+                    sound.license.label,
+                    sound.license.url,
+                    links,
+                )
             }
             item {
                 Text("Software", Modifier.padding(top = 20.dp), style = MaterialTheme.typography.titleLarge)
             }
-            items(SoftwareCredits) { (name, url) ->
+            items(ApacheCredits) { (name, url) ->
                 CreditEntry(name, null, url, "Apache License 2.0", "https://www.apache.org/licenses/LICENSE-2.0", links)
+            }
+            item {
+                CreditEntry(
+                    "Protocol Buffers",
+                    "Copyright 2008 Google Inc.",
+                    "https://github.com/protocolbuffers/protobuf",
+                    "BSD 3-Clause License",
+                    "https://opensource.org/license/bsd-3-clause",
+                    links,
+                )
             }
         }
     }
 }
 
-private val SoftwareCredits = listOf(
+private val ApacheCredits = listOf(
     "AndroidX, Jetpack Compose and Media3" to "https://github.com/androidx",
     "Kotlin and kotlinx.coroutines" to "https://github.com/JetBrains/kotlin",
+    "Okio" to "https://github.com/square/okio",
+    "Guava" to "https://github.com/google/guava",
     "Material Symbols icons" to "https://github.com/google/material-design-icons",
 )
 
@@ -837,7 +864,7 @@ private val SoftwareCredits = listOf(
 @Composable
 private fun CreditEntry(
     title: String,
-    author: String?,
+    details: String?,
     sourceUrl: String,
     license: String,
     licenseUrl: String?,
@@ -851,7 +878,7 @@ private fun CreditEntry(
     }
     Column(Modifier.padding(vertical = 10.dp)) {
         Text(title, fontWeight = FontWeight.Medium)
-        author?.let {
+        details?.let {
             Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
         Text(
