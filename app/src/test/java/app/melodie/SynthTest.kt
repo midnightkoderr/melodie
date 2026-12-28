@@ -1,0 +1,125 @@
+package app.melodie
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.log10
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+class SynthTest {
+    private fun Synth.renderSeconds(seconds: Double, chunk: Int = 1024): FloatArray {
+        val frames = (seconds * SAMPLE_RATE).toInt() / chunk * chunk
+        val out = FloatArray(frames * 2)
+        val buffer = ShortArray(chunk * 2)
+        for (start in out.indices step buffer.size) {
+            render(buffer)
+            for (i in buffer.indices) out[start + i] = buffer[i] / 32767f
+        }
+        return out
+    }
+
+    private fun FloatArray.channel(index: Int) = FloatArray(size / 2) { this[it * 2 + index] }
+
+    private fun FloatArray.maxStep() = (1 until size).maxOf { abs(this[it] - this[it - 1]) }
+
+    private fun FloatArray.amplitudeAt(hz: Double): Double {
+        var re = 0.0
+        var im = 0.0
+        for (i in indices) {
+            val angle = 2 * PI * hz * i / SAMPLE_RATE
+            re += this[i] * cos(angle)
+            im += this[i] * sin(angle)
+        }
+        return 2 * hypot(re, im) / size
+    }
+
+    @Test
+    fun `left plays the carrier and right plays carrier plus beat`() {
+        val synth = Synth().apply { carrierHz = 200f; beatHz = 10f; toneVolume = 1f; playing = true }
+        synth.renderSeconds(0.5)
+        val audio = synth.renderSeconds(4.0)
+        val left = audio.channel(0)
+        val right = audio.channel(1)
+        assertEquals(0.4, left.amplitudeAt(200.0), 0.01)
+        assertEquals(0.0, left.amplitudeAt(210.0), 0.01)
+        assertEquals(0.4, right.amplitudeAt(210.0), 0.01)
+        assertEquals(0.0, right.amplitudeAt(200.0), 0.01)
+    }
+
+    @Test
+    fun `frequency and volume changes do not click`() {
+        val synth = Synth().apply { carrierHz = 500f; beatHz = 40f; toneVolume = 1f; playing = true }
+        synth.renderSeconds(0.5)
+        // The steepest slope of a clean tone at the highest frequency, plus a little for gain changes.
+        val limit = 0.4 * 2 * PI * 540 / SAMPLE_RATE * 1.05 + 0.001
+        repeat(100) {
+            synth.carrierHz = if (it % 2 == 0) 100f else 500f
+            synth.beatHz = if (it % 3 == 0) 0.5f else 40f
+            synth.toneVolume = if (it % 5 == 0) 0.2f else 1f
+            val audio = synth.renderSeconds(0.03)
+            assertTrue(audio.channel(0).maxStep() < limit)
+            assertTrue(audio.channel(1).maxStep() < limit)
+        }
+    }
+
+    @Test
+    fun `fades last 50 ms and end in silence`() {
+        val synth = Synth().apply { noiseType = NoiseType.PINK; noiseVolume = 1f; toneVolume = 1f; playing = true }
+        assertEquals(0f, synth.renderSeconds(0.03)[0], 0.001f)
+        synth.renderSeconds(0.5)
+
+        synth.playing = false
+        assertTrue(!synth.isSilent)
+        val tail = synth.renderSeconds(0.1, chunk = 21)
+        assertTrue(synth.isSilent)
+        val fadeFrames = SAMPLE_RATE * FADE_MS / 1000
+        assertTrue(tail.take(fadeFrames).any { abs(it) > 0.05f })
+        assertTrue(tail.drop((fadeFrames + 2) * 2).all { it == 0f })
+    }
+
+    @Test
+    fun `noise has the right spectrum and a sane level`() {
+        for ((type, dbPerOctave) in listOf(NoiseType.WHITE to 0.0, NoiseType.PINK to -3.0, NoiseType.BROWN to -6.0)) {
+            val synth = Synth().apply { noiseType = type; noiseVolume = 1f; playing = true }
+            synth.renderSeconds(1.0)
+            val audio = synth.renderSeconds(8.0).channel(0)
+
+            // Density around 500 Hz and around 4 kHz, averaged over many bins: three octaves apart.
+            fun densityDb(center: Int): Double {
+                val power = (0 until 150).sumOf { audio.amplitudeAt(center + it * 1.7 - 127).let { a -> a * a } }
+                return 10 * log10(power)
+            }
+            assertEquals("$type slope", dbPerOctave, (densityDb(4000) - densityDb(500)) / 3, 0.7)
+
+            val rms = sqrt(audio.sumOf { (it * it).toDouble() } / audio.size)
+            println("$type rms=%.3f peak=%.3f mean=%.4f".format(rms, audio.maxOf { abs(it) }, audio.average()))
+            assertTrue("$type rms $rms", rms in 0.05..0.3)
+            assertTrue("$type DC offset", abs(audio.average()) < 0.02)
+        }
+    }
+
+    @Test
+    fun `full mix rarely reaches full scale and never wraps around`() {
+        val synth = Synth().apply { toneVolume = 1f; noiseVolume = 1f; playing = true }
+        for (type in listOf(NoiseType.WHITE, NoiseType.PINK, NoiseType.BROWN)) {
+            synth.noiseType = type
+            val audio = synth.renderSeconds(20.0).channel(0)
+            val clipped = audio.count { abs(it) >= 0.9999f }
+            println("$type + tone clipped $clipped of ${audio.size}")
+            assertTrue(clipped < audio.size / 1000)
+            assertTrue(audio.maxStep() < 1f)
+        }
+    }
+
+    @Test
+    fun `master gain of zero is silent`() {
+        val synth = Synth().apply { toneVolume = 1f; masterGain = 0f; playing = true }
+        synth.renderSeconds(0.5)
+        assertTrue(synth.renderSeconds(0.1).all { it == 0f })
+    }
+}

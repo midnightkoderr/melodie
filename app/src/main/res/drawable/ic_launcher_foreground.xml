@@ -1,0 +1,17 @@
+<!-- Two sine waves of slightly different frequency: a binaural beat. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M28,54 C34,34 40,34 46,54 S58,74 64,54 S76,34 82,54"
+        android:strokeColor="#8C9EFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="5" />
+    <path
+        android:pathData="M28,54 C35.5,74 43,74 50,54 S64.5,34 72,54 S79,66 82,62"
+        android:strokeColor="#64D8CB"
+        android:strokeLineCap="round"
+        android:strokeWidth="5" />
+</vector>
