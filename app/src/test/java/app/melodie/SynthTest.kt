@@ -84,7 +84,7 @@ class SynthTest {
 
     @Test
     fun `noise has the right spectrum and a sane level`() {
-        for ((type, dbPerOctave) in listOf(NoiseType.PINK to -3.0, NoiseType.BROWN to -6.0)) {
+        for ((type, dbPerOctave) in listOf(NoiseType.WHITE to 0.0, NoiseType.PINK to -3.0, NoiseType.BROWN to -6.0)) {
             val synth = Synth().apply { noiseType = type; noiseVolume = 1f; playing = true }
             synth.renderSeconds(1.0)
             val audio = synth.renderSeconds(8.0).channel(0)
@@ -106,7 +106,7 @@ class SynthTest {
     @Test
     fun `full mix rarely reaches full scale and never wraps around`() {
         val synth = Synth().apply { toneVolume = 1f; noiseVolume = 1f; playing = true }
-        for (type in listOf(NoiseType.PINK, NoiseType.BROWN)) {
+        for (type in listOf(NoiseType.WHITE, NoiseType.PINK, NoiseType.BROWN)) {
             synth.noiseType = type
             val audio = synth.renderSeconds(20.0).channel(0)
             val clipped = audio.count { abs(it) >= 0.9999f }

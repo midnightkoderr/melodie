@@ -14,7 +14,7 @@ import kotlin.math.sin
 const val SAMPLE_RATE = 44_100
 const val FADE_MS = 50
 
-enum class NoiseType { OFF, PINK, BROWN }
+enum class NoiseType { OFF, WHITE, PINK, BROWN }
 
 /** Sliders are linear in the UI; squaring tracks perceived loudness far better. */
 fun sliderToGain(volume: Float): Float = volume * volume
@@ -46,6 +46,7 @@ class Synth(private val sampleRate: Int = SAMPLE_RATE) {
     // Gains glide to their targets over about 20 ms so that slider moves don't produce zipper noise.
     private val glide = 1f - exp(-1f / (0.02f * sampleRate))
     private var toneGain = 0f
+    private var whiteGain = 0f
     private var pinkGain = 0f
     private var brownGain = 0f
     private var master = 1f
@@ -69,6 +70,7 @@ class Synth(private val sampleRate: Int = SAMPLE_RATE) {
         val rightStep = TWO_PI * (carrierHz + beatHz) / sampleRate
         val toneTarget = sliderToGain(toneVolume) * TONE_LEVEL
         val noiseTarget = sliderToGain(noiseVolume)
+        val whiteTarget = if (noiseType == NoiseType.WHITE) noiseTarget * WHITE_LEVEL else 0f
         val pinkTarget = if (noiseType == NoiseType.PINK) noiseTarget * PINK_LEVEL else 0f
         val brownTarget = if (noiseType == NoiseType.BROWN) noiseTarget * BROWN_LEVEL else 0f
         val masterTarget = masterGain
@@ -77,12 +79,14 @@ class Synth(private val sampleRate: Int = SAMPLE_RATE) {
         var i = 0
         while (i + 1 < out.size) {
             toneGain += (toneTarget - toneGain) * glide
+            whiteGain += (whiteTarget - whiteGain) * glide
             pinkGain += (pinkTarget - pinkGain) * glide
             brownGain += (brownTarget - brownGain) * glide
             master += (masterTarget - master) * glide
             fade = if (fadeTarget) (fade + fadeStep).coerceAtMost(1f) else (fade - fadeStep).coerceAtLeast(0f)
 
             var noise = 0f
+            if (whiteGain > INAUDIBLE) noise += nextWhite() * whiteGain
             if (pinkGain > INAUDIBLE) noise += nextPink() * pinkGain
             if (brownGain > INAUDIBLE) noise += nextBrown() * brownGain
 
@@ -132,6 +136,9 @@ class Synth(private val sampleRate: Int = SAMPLE_RATE) {
 
         // Headroom: a full-volume tone plus full-volume noise only rarely reaches the clamp.
         const val TONE_LEVEL = 0.4f
+
+        // White is as loud as pink by A-weighted level. Its highs would otherwise make it far louder.
+        const val WHITE_LEVEL = 0.22f
         const val PINK_LEVEL = 0.8f
         const val BROWN_LEVEL = 0.8f
         const val INAUDIBLE = 1e-5f
