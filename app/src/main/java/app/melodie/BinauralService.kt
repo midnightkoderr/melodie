@@ -237,7 +237,7 @@ class BinauralService : Service() {
         engine.synth.apply {
             carrierHz = mix.carrierHz
             beatHz = mix.beatHz
-            toneVolume = mix.toneVolume
+            toneVolume = if (mix.toneEnabled) mix.toneVolume else 0f
             noiseType = mix.noiseType
             noiseVolume = mix.noiseVolume
         }

@@ -8,6 +8,7 @@
 - **Brainwave presets:** Delta 2 Hz, Theta 6 Hz, Schumann 7.83 Hz, Alpha 10 Hz, SMR 14 Hz, Beta 18 Hz, Gamma 40 Hz
 - **Colored noise:** white, pink or brown, generated on the device
 - **27 ambient sounds:** rain, storm, water, nature, indoor, travel and music, each with its own volume
+- **One kind at a time:** beats, noise or ambient sounds, while ambient sounds can be layered with each other
 - **Saved mixes**, plus JSON export and import for backups
 - **Sleep timer:** 15, 30, 45 or 60 minutes, fading out over the last 30 seconds
 - **Background playback** with notification controls

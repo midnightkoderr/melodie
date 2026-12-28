@@ -31,8 +31,12 @@ const val DEFAULT_AMBIENT_VOLUME = 0.5f
 /** The volume is kept while a sound is off, so that switching it back on restores its level. */
 data class AmbientLevel(val enabled: Boolean, val volume: Float)
 
-/** Everything that is heard. */
+/**
+ * Everything that is heard. Only one kind of sound is on at a time: the binaural beat, the noise or
+ * the ambient sounds. Use the with... functions to switch sounds on, since they keep to that rule.
+ */
 data class Mix(
+    val toneEnabled: Boolean = true,
     val carrierHz: Float = 200f,
     val beatHz: Float = 6f,
     val toneVolume: Float = 0.5f,
@@ -44,7 +48,36 @@ data class Mix(
         get() = ambient.filterValues { it.enabled && it.volume > 0f }.mapValues { it.value.volume }
 
     val hasSynth: Boolean
-        get() = toneVolume > 0f || (noiseType != NoiseType.OFF && noiseVolume > 0f)
+        get() = (toneEnabled && toneVolume > 0f) || (noiseType != NoiseType.OFF && noiseVolume > 0f)
+
+    fun withTone(enabled: Boolean): Mix =
+        if (enabled) {
+            copy(toneEnabled = true, noiseType = NoiseType.OFF, ambient = silencedAmbient())
+        } else {
+            copy(toneEnabled = false)
+        }
+
+    fun withNoise(type: NoiseType): Mix =
+        if (type != NoiseType.OFF) {
+            copy(toneEnabled = false, noiseType = type, ambient = silencedAmbient())
+        } else {
+            copy(noiseType = type)
+        }
+
+    /** Ambient sounds do play together with each other. */
+    fun withAmbient(id: String, level: AmbientLevel): Mix {
+        val changed = copy(ambient = ambient + (id to level))
+        return if (level.enabled) changed.copy(toneEnabled = false, noiseType = NoiseType.OFF) else changed
+    }
+
+    /** Repairs a mix from a file in which several kinds are on, keeping the most deliberate choice. */
+    fun withOneKind(): Mix = when {
+        ambient.values.any { it.enabled } -> copy(toneEnabled = false, noiseType = NoiseType.OFF)
+        noiseType != NoiseType.OFF -> copy(toneEnabled = false)
+        else -> this
+    }
+
+    private fun silencedAmbient() = ambient.mapValues { it.value.copy(enabled = false) }
 }
 
 data class SavedMix(val name: String, val mix: Mix)
@@ -140,6 +173,7 @@ object SettingsJson {
     fun cleanName(name: String): String = name.trim().take(MAX_NAME_LENGTH).trim()
 
     private fun encodeMix(mix: Mix) = JSONObject()
+        .put("toneEnabled", mix.toneEnabled)
         .put("carrierHz", rounded(mix.carrierHz))
         .put("beatHz", rounded(mix.beatHz))
         .put("toneVolume", rounded(mix.toneVolume))
@@ -158,6 +192,7 @@ object SettingsJson {
         val defaults = Mix()
         val ambient = json.optJSONObject("ambient") ?: JSONObject()
         return Mix(
+            toneEnabled = json.optBoolean("toneEnabled", defaults.toneEnabled),
             carrierHz = json.float("carrierHz", defaults.carrierHz, CARRIER_RANGE),
             beatHz = json.float("beatHz", defaults.beatHz, BEAT_RANGE),
             toneVolume = json.float("toneVolume", defaults.toneVolume, 0f..1f),
@@ -168,7 +203,7 @@ object SettingsJson {
                 val level = ambient.getJSONObject(id)
                 AmbientLevel(level.optBoolean("enabled"), level.float("volume", DEFAULT_AMBIENT_VOLUME, 0f..1f))
             },
-        )
+        ).withOneKind()
     }
 
     private fun JSONObject.float(key: String, default: Float, range: ClosedFloatingPointRange<Float>): Float {

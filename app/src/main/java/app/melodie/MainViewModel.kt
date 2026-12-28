@@ -39,7 +39,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         val mix = settings.value?.mix ?: return
         if (!mix.hasSynth && mix.audibleAmbient.isEmpty()) {
-            _messages.trySend("Turn up a sound first")
+            _messages.trySend("Turn on a sound first")
         } else {
             playbackController.play()
         }
@@ -50,8 +50,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setCarrier(hz: Float) = updateMix { it.copy(carrierHz = hz.coerceIn(CARRIER_RANGE)) }
     fun setBeat(hz: Float) = updateMix { it.copy(beatHz = hz.coerceIn(BEAT_RANGE)) }
+    fun setToneEnabled(enabled: Boolean) = updateMix { it.withTone(enabled) }
+
+    /** Picking a preset also switches the binaural beat on. */
+    fun selectBrainwave(hz: Float) = updateMix { it.copy(beatHz = hz.coerceIn(BEAT_RANGE)).withTone(true) }
     fun setToneVolume(volume: Float) = updateMix { it.copy(toneVolume = volume) }
-    fun setNoiseType(type: NoiseType) = updateMix { it.copy(noiseType = type) }
+    fun setNoiseType(type: NoiseType) = updateMix { it.withNoise(type) }
     fun setNoiseVolume(volume: Float) = updateMix { it.copy(noiseVolume = volume) }
 
     fun toggleAmbient(id: String) = updateMix { mix ->
@@ -61,12 +65,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             level.enabled -> level.copy(enabled = false)
             else -> AmbientLevel(true, if (level.volume > 0f) level.volume else DEFAULT_AMBIENT_VOLUME)
         }
-        mix.copy(ambient = mix.ambient + (id to toggled))
+        mix.withAmbient(id, toggled)
     }
 
     /** Moving the slider also switches the sound on, or off at zero. */
     fun setAmbientVolume(id: String, volume: Float) = updateMix {
-        it.copy(ambient = it.ambient + (id to AmbientLevel(enabled = volume > 0f, volume = volume)))
+        it.withAmbient(id, AmbientLevel(enabled = volume > 0f, volume = volume))
     }
 
     /** Saves the current mix. An existing mix of the same name is replaced. */

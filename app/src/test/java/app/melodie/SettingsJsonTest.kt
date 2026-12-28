@@ -7,17 +7,20 @@ import org.junit.Test
 
 class SettingsJsonTest {
     private val mix = Mix(
+        toneEnabled = false,
         carrierHz = 240f,
         beatHz = 2.5f,
         toneVolume = 0.6f,
         noiseType = NoiseType.BROWN,
         noiseVolume = 0.35f,
-        ambient = mapOf("rain" to AmbientLevel(true, 0.7f), "waves" to AmbientLevel(false, 0.2f)),
+        ambient = mapOf("rain" to AmbientLevel(false, 0.7f), "waves" to AmbientLevel(false, 0.2f)),
     )
 
     @Test
     fun `round trip keeps everything`() {
-        val settings = AppSettings(mix, listOf(SavedMix("Night \"1\"", mix), SavedMix("Default", Mix())))
+        val rain = mix.withAmbient("rain", AmbientLevel(true, 0.7f))
+        val saved = listOf(SavedMix("Night \"1\"", mix), SavedMix("Rain", rain), SavedMix("Default", Mix()))
+        val settings = AppSettings(mix, saved)
         assertEquals(settings, SettingsJson.decode(SettingsJson.encode(settings)))
     }
 
@@ -28,7 +31,7 @@ class SettingsJsonTest {
                "noiseType":"purple","ambient":{"rain":{"enabled":true,"volume":7},"volcano":{"enabled":true}}}}""",
         )
         assertEquals(
-            Mix(carrierHz = 500f, beatHz = 0.5f, ambient = mapOf("rain" to AmbientLevel(true, 1f))),
+            Mix(toneEnabled = false, carrierHz = 500f, beatHz = 0.5f, ambient = mapOf("rain" to AmbientLevel(true, 1f))),
             decoded.mix,
         )
     }

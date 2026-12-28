@@ -66,6 +66,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -292,13 +293,24 @@ private fun TonesTab(
     ) {
         SavedMixRow(settings, viewModel::loadMix, onSaveMix, onDeleteMix)
 
-        Section("Binaural beat") {
+        OneKindHint()
+
+        Section(
+            "Binaural beat",
+            trailing = {
+                Switch(
+                    checked = mix.toneEnabled,
+                    onCheckedChange = viewModel::setToneEnabled,
+                    modifier = Modifier.semantics { contentDescription = "Binaural beat" },
+                )
+            },
+        ) {
             val selected = Brainwaves.find { abs(it.hz - mix.beatHz) < 0.05f }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Brainwaves.forEach {
                     FilterChip(
-                        selected = it == selected,
-                        onClick = { viewModel.setBeat(it.hz) },
+                        selected = mix.toneEnabled && it == selected,
+                        onClick = { viewModel.selectBrainwave(it.hz) },
                         label = { Text("${it.name} · ${formatHz(it.hz)}") },
                     )
                 }
@@ -309,13 +321,20 @@ private fun TonesTab(
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(Modifier.height(12.dp))
-            LabeledSlider("Beat frequency", formatHz(mix.beatHz), mix.beatHz, BEAT_RANGE) {
+            LabeledSlider("Beat frequency", formatHz(mix.beatHz), mix.beatHz, BEAT_RANGE, mix.toneEnabled) {
                 viewModel.setBeat((it * 2).roundToInt() / 2f)
             }
-            LabeledSlider("Carrier frequency", formatHz(mix.carrierHz), mix.carrierHz, CARRIER_RANGE) {
+            LabeledSlider("Carrier frequency", formatHz(mix.carrierHz), mix.carrierHz, CARRIER_RANGE, mix.toneEnabled) {
                 viewModel.setCarrier(it.roundToInt().toFloat())
             }
-            LabeledSlider("Volume", formatPercent(mix.toneVolume), mix.toneVolume, 0f..1f, onChange = viewModel::setToneVolume)
+            LabeledSlider(
+                "Volume",
+                formatPercent(mix.toneVolume),
+                mix.toneVolume,
+                0f..1f,
+                enabled = mix.toneEnabled,
+                onChange = viewModel::setToneVolume,
+            )
             HeadphoneBadge()
         }
 
@@ -378,7 +397,10 @@ private fun AmbientTab(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            SavedMixRow(settings, viewModel::loadMix, onSaveMix, onDeleteMix)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SavedMixRow(settings, viewModel::loadMix, onSaveMix, onDeleteMix)
+                OneKindHint()
+            }
         }
         SoundCatalog.groups.forEach { (group, sounds) ->
             item(key = group, span = { GridItemSpan(maxLineSpan) }) {
@@ -720,14 +742,30 @@ private fun TimerSheet(playback: PlaybackState, onSelect: (Int) -> Unit, onDismi
 private val ScreenPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 128.dp)
 
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun OneKindHint() {
+    Text(
+        "Beats, noise and ambient sounds play one at a time. Ambient sounds can be layered.",
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+@Composable
+private fun Section(
+    title: String,
+    trailing: @Composable () -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Card(
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(Modifier.padding(20.dp)) {
-            Text(title, Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                trailing()
+            }
             content()
         }
     }
