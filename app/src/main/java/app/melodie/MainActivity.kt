@@ -47,13 +47,12 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
-import androidx.compose.material3.LargeFloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
@@ -190,18 +189,23 @@ private fun MelodieScreen(viewModel: MainViewModel = viewModel()) {
             )
         },
         bottomBar = {
-            NavigationBar(containerColor = Color.Black) {
-                Tab.entries.forEach {
-                    NavigationBarItem(
-                        selected = tab == it,
-                        onClick = { tab = it },
-                        icon = { Icon(painterResource(it.icon), contentDescription = null) },
-                        label = { Text(it.label) },
-                    )
+            Column {
+                // Also shown for a selection that is stopped, since tapping it again would switch it off.
+                if (playback.isActive || !settings.mix.isEverythingOff) {
+                    NowPlayingBar(settings.mix, playback, play, viewModel::pause, viewModel::stop)
+                }
+                NavigationBar(containerColor = Color.Black) {
+                    Tab.entries.forEach {
+                        NavigationBarItem(
+                            selected = tab == it,
+                            onClick = { tab = it },
+                            icon = { Icon(painterResource(it.icon), contentDescription = null) },
+                            label = { Text(it.label) },
+                        )
+                    }
                 }
             }
         },
-        floatingActionButton = { PlaybackButtons(playback, play, viewModel::pause, viewModel::stop) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
@@ -258,23 +262,72 @@ private fun rememberPlayAction(play: () -> Unit): () -> Unit {
     }
 }
 
+/** Sits above the tabs, so that it never covers a control. */
 @Composable
-private fun PlaybackButtons(playback: PlaybackState, onPlay: () -> Unit, onPause: () -> Unit, onStop: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun NowPlayingBar(
+    mix: Mix,
+    playback: PlaybackState,
+    onPlay: () -> Unit,
+    onPause: () -> Unit,
+    onStop: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(start = 20.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                describe(mix),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                when {
+                    playback.isPlaying -> "Playing"
+                    playback.isActive -> "Paused"
+                    else -> "Ready to play"
+                },
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         if (playback.isActive) {
-            FloatingActionButton(onClick = onStop, containerColor = MaterialTheme.colorScheme.surfaceVariant) {
+            IconButton(onClick = onStop) {
                 Icon(painterResource(R.drawable.ic_stop), contentDescription = "Stop")
             }
         }
-        LargeFloatingActionButton(onClick = if (playback.isPlaying) onPause else onPlay) {
+        FilledIconButton(
+            onClick = if (playback.isPlaying) onPause else onPlay,
+            modifier = Modifier.size(52.dp),
+        ) {
             Icon(
                 painterResource(if (playback.isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow),
                 contentDescription = if (playback.isPlaying) "Pause" else "Play",
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(32.dp),
             )
         }
     }
 }
+
+private fun describe(mix: Mix): String {
+    val ambient = SoundCatalog.sounds.filter { mix.ambient[it.id]?.enabled == true }
+    return when {
+        mix.toneEnabled -> "${findBrainwave(mix.beatHz)?.name ?: "Binaural beat"} · ${formatHz(mix.beatHz)}"
+        mix.noiseType != NoiseType.OFF -> "${noiseName(mix.noiseType)} noise"
+        ambient.isNotEmpty() -> ambient.joinToString(" + ") { it.name }
+        else -> "Nothing selected"
+    }
+}
+
+private fun findBrainwave(hz: Float): Brainwave? = Brainwaves.find { abs(it.hz - hz) < 0.05f }
+
+private fun noiseName(type: NoiseType): String = type.name.lowercase().replaceFirstChar(Char::uppercase)
 
 // region Tones
 
@@ -309,7 +362,7 @@ private fun TonesTab(
                 )
             },
         ) {
-            val selected = Brainwaves.find { abs(it.hz - mix.beatHz) < 0.05f }
+            val selected = findBrainwave(mix.beatHz)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Brainwaves.forEach {
                     FilterChip(
@@ -356,7 +409,7 @@ private fun TonesTab(
                         },
                         shape = SegmentedButtonDefaults.itemShape(index, NoiseType.entries.size),
                     ) {
-                        Text(type.name.lowercase().replaceFirstChar(Char::uppercase))
+                        Text(noiseName(type))
                     }
                 }
             }
@@ -755,8 +808,7 @@ private fun TimerSheet(playback: PlaybackState, onSelect: (Int) -> Unit, onDismi
 
 // region Shared pieces
 
-/** The bottom leaves room for the play button. */
-private val ScreenPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 128.dp)
+private val ScreenPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp)
 
 @Composable
 private fun OneKindHint() {
