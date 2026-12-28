@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -85,6 +86,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -530,45 +532,109 @@ private fun AmbientTab(
     onPlay: () -> Unit,
     onDeleteMix: (SavedMix) -> Unit,
 ) {
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 156.dp),
-        contentPadding = ScreenPadding,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            SavedMixRow(settings, { viewModel.loadMix(it); onPlay() }, onDeleteMix)
-        }
-        SoundCatalog.groups.forEach { (group, sounds) ->
-            item(key = group, span = { GridItemSpan(maxLineSpan) }) {
-                Text(
-                    group,
-                    Modifier.padding(top = 8.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.titleSmall,
-                )
+    Column(Modifier.fillMaxSize()) {
+        OnNowPanel(settings.mix, viewModel::setAmbientVolume, viewModel::toggleAmbient)
+        LazyVerticalGrid(
+            modifier = Modifier.weight(1f),
+            columns = GridCells.Adaptive(minSize = 156.dp),
+            contentPadding = ScreenPadding,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                SavedMixRow(settings, { viewModel.loadMix(it); onPlay() }, onDeleteMix)
             }
-            items(sounds, key = { it.id }) { sound ->
-                val level = settings.mix.ambient[sound.id] ?: AmbientLevel(false, DEFAULT_AMBIENT_VOLUME)
-                SoundCard(
-                    sound,
-                    level,
-                    onToggle = {
-                        viewModel.toggleAmbient(sound.id)
-                        if (!level.enabled) onPlay()
-                    },
-                    onVolume = { viewModel.setAmbientVolume(sound.id, it) },
-                )
+            SoundCatalog.groups.forEach { (group, sounds) ->
+                item(key = group, span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        group,
+                        Modifier.padding(top = 8.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                }
+                items(sounds, key = { it.id }) { sound ->
+                    val level = settings.mix.ambient[sound.id] ?: AmbientLevel(false, DEFAULT_AMBIENT_VOLUME)
+                    SoundCard(
+                        sound,
+                        level,
+                        onToggle = {
+                            viewModel.toggleAmbient(sound.id)
+                            if (!level.enabled) onPlay()
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Stays above the scrolling grid, so that every volume is in reach wherever the sound itself is. */
+@Composable
+private fun OnNowPanel(mix: Mix, onVolume: (String, Float) -> Unit, onTurnOff: (String) -> Unit) {
+    val active = SoundCatalog.sounds.filter { mix.ambient[it.id]?.enabled == true }
+    Column(Modifier.fillMaxWidth().animateContentSize()) {
+        if (active.isEmpty()) return@Column
+        Column(
+            Modifier
+                .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 8.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 4.dp),
+        ) {
+            Text("On now", style = MaterialTheme.typography.titleSmall)
+            // Three and a half rows: the cut off one shows that there is more to scroll to.
+            Column(Modifier.heightIn(max = 168.dp).verticalScroll(rememberScrollState())) {
+                active.forEach { sound ->
+                    key(sound.id) {
+                        OnNowRow(
+                            sound,
+                            mix.ambient.getValue(sound.id).volume,
+                            onVolume = { onVolume(sound.id, it) },
+                            onTurnOff = { onTurnOff(sound.id) },
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SoundCard(sound: AmbientSound, level: AmbientLevel, onToggle: () -> Unit, onVolume: (Float) -> Unit) {
+private fun OnNowRow(sound: AmbientSound, volume: Float, onVolume: (Float) -> Unit, onTurnOff: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            painterResource(sound.iconId),
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            tint = MaterialTheme.colorScheme.secondary,
+        )
+        Text(
+            sound.name,
+            Modifier.padding(horizontal = 10.dp).width(96.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        NeutralSlider(
+            value = volume,
+            onValueChange = onVolume,
+            modifier = Modifier.weight(1f).semantics { contentDescription = "${sound.name} volume" },
+        )
+        IconButton(onClick = onTurnOff) {
+            Icon(
+                painterResource(R.drawable.ic_close),
+                contentDescription = "Turn off ${sound.name}",
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SoundCard(sound: AmbientSound, level: AmbientLevel, onToggle: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Card(
-        modifier = Modifier.animateContentSize(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (level.enabled) colors.surfaceContainerHighest else colors.surfaceContainerLow,
@@ -602,13 +668,6 @@ private fun SoundCard(sound: AmbientSound, level: AmbientLevel, onToggle: () -> 
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
-            }
-            if (level.enabled) {
-                NeutralSlider(
-                    value = level.volume,
-                    onValueChange = onVolume,
-                    modifier = Modifier.semantics { contentDescription = "${sound.name} volume" },
-                )
             }
         }
     }
