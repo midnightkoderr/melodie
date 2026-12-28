@@ -134,6 +134,8 @@ class BinauralService : Service() {
             app.repository.settings.filterNotNull().map { it.mix }.distinctUntilChanged().collect {
                 mix = it
                 applyMix(it)
+                // Switching the last sound off should not leave the app "playing" silence.
+                if (it.isEverythingOff) pause()
             }
         }
         scope.launch {

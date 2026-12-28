@@ -32,19 +32,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _pendingImport = MutableStateFlow<AppSettings?>(null)
     val pendingImport: StateFlow<AppSettings?> = _pendingImport.asStateFlow()
 
-    fun togglePlayback() {
-        if (playback.value.isPlaying) {
-            playbackController.pause()
-            return
-        }
+    fun play() {
+        if (playback.value.isPlaying) return
         val mix = settings.value?.mix ?: return
         if (!mix.hasSynth && mix.audibleAmbient.isEmpty()) {
-            _messages.trySend("Turn on a sound first")
+            _messages.trySend("Turn on a sound and raise its volume first")
         } else {
             playbackController.play()
         }
     }
 
+    fun pause() = playbackController.pause()
     fun stop() = playbackController.stop()
     fun setTimer(minutes: Int) = playbackController.setTimer(minutes)
 

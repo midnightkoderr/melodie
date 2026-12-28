@@ -35,6 +35,8 @@ class MixTest {
 
     @Test
     fun `switching a kind off leaves everything off`() {
+        assertFalse(Mix().isEverythingOff)
+        assertTrue(Mix().withTone(false).isEverythingOff)
         assertEquals(0, Mix().withTone(false).kindsOn())
         assertEquals(0, Mix().withNoise(NoiseType.PINK).withNoise(NoiseType.OFF).kindsOn())
         assertEquals(0, Mix().withAmbient("rain", on).withAmbient("rain", on.copy(enabled = false)).kindsOn())

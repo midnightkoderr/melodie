@@ -179,7 +179,7 @@ private fun MelodieScreen(viewModel: MainViewModel = viewModel()) {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(viewModel) { viewModel.messages.collect { snackbar.showSnackbar(it) } }
 
-    val togglePlayback = rememberPlaybackToggle(playback.isPlaying, viewModel::togglePlayback)
+    val play = rememberPlayAction(viewModel::play)
 
     Scaffold(
         topBar = {
@@ -201,13 +201,13 @@ private fun MelodieScreen(viewModel: MainViewModel = viewModel()) {
                 }
             }
         },
-        floatingActionButton = { PlaybackButtons(playback, togglePlayback, viewModel::stop) },
+        floatingActionButton = { PlaybackButtons(playback, play, viewModel::pause, viewModel::stop) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
-                Tab.TONES -> TonesTab(settings, viewModel, { showSaveMix = true }, { mixToDelete = it })
-                Tab.AMBIENT -> AmbientTab(settings, viewModel, { showSaveMix = true }, { mixToDelete = it })
+                Tab.TONES -> TonesTab(settings, viewModel, play, { showSaveMix = true }, { mixToDelete = it })
+                Tab.AMBIENT -> AmbientTab(settings, viewModel, play, { showSaveMix = true }, { mixToDelete = it })
                 Tab.SETTINGS -> SettingsTab(viewModel, onShowCredits = { showCredits = true })
             }
         }
@@ -241,32 +241,32 @@ private fun MelodieScreen(viewModel: MainViewModel = viewModel()) {
 
 /** Asks for the notification permission on the first play. Playback starts whatever the answer is. */
 @Composable
-private fun rememberPlaybackToggle(isPlaying: Boolean, toggle: () -> Unit): () -> Unit {
+private fun rememberPlayAction(play: () -> Unit): () -> Unit {
     val context = LocalContext.current
     var asked by rememberSaveable { mutableStateOf(false) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { toggle() }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { play() }
     return {
-        val mustAsk = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !isPlaying && !asked &&
+        val mustAsk = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !asked &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         if (mustAsk) {
             asked = true
             launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            toggle()
+            play()
         }
     }
 }
 
 @Composable
-private fun PlaybackButtons(playback: PlaybackState, onToggle: () -> Unit, onStop: () -> Unit) {
+private fun PlaybackButtons(playback: PlaybackState, onPlay: () -> Unit, onPause: () -> Unit, onStop: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (playback.isActive) {
             FloatingActionButton(onClick = onStop, containerColor = MaterialTheme.colorScheme.surfaceVariant) {
                 Icon(painterResource(R.drawable.ic_stop), contentDescription = "Stop")
             }
         }
-        LargeFloatingActionButton(onClick = onToggle) {
+        LargeFloatingActionButton(onClick = if (playback.isPlaying) onPause else onPlay) {
             Icon(
                 painterResource(if (playback.isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow),
                 contentDescription = if (playback.isPlaying) "Pause" else "Play",
@@ -283,6 +283,7 @@ private fun PlaybackButtons(playback: PlaybackState, onToggle: () -> Unit, onSto
 private fun TonesTab(
     settings: AppSettings,
     viewModel: MainViewModel,
+    onPlay: () -> Unit,
     onSaveMix: () -> Unit,
     onDeleteMix: (SavedMix) -> Unit,
 ) {
@@ -291,7 +292,7 @@ private fun TonesTab(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(ScreenPadding),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        SavedMixRow(settings, viewModel::loadMix, onSaveMix, onDeleteMix)
+        SavedMixRow(settings, { viewModel.loadMix(it); onPlay() }, onSaveMix, onDeleteMix)
 
         OneKindHint()
 
@@ -300,7 +301,10 @@ private fun TonesTab(
             trailing = {
                 Switch(
                     checked = mix.toneEnabled,
-                    onCheckedChange = viewModel::setToneEnabled,
+                    onCheckedChange = {
+                        viewModel.setToneEnabled(it)
+                        if (it) onPlay()
+                    },
                     modifier = Modifier.semantics { contentDescription = "Binaural beat" },
                 )
             },
@@ -310,7 +314,10 @@ private fun TonesTab(
                 Brainwaves.forEach {
                     FilterChip(
                         selected = mix.toneEnabled && it == selected,
-                        onClick = { viewModel.selectBrainwave(it.hz) },
+                        onClick = {
+                            viewModel.selectBrainwave(it.hz)
+                            onPlay()
+                        },
                         label = { Text("${it.name} · ${formatHz(it.hz)}") },
                     )
                 }
@@ -343,7 +350,10 @@ private fun TonesTab(
                 NoiseType.entries.forEachIndexed { index, type ->
                     SegmentedButton(
                         selected = mix.noiseType == type,
-                        onClick = { viewModel.setNoiseType(type) },
+                        onClick = {
+                            viewModel.setNoiseType(type)
+                            if (type != NoiseType.OFF) onPlay()
+                        },
                         shape = SegmentedButtonDefaults.itemShape(index, NoiseType.entries.size),
                     ) {
                         Text(type.name.lowercase().replaceFirstChar(Char::uppercase))
@@ -387,6 +397,7 @@ private fun HeadphoneBadge() {
 private fun AmbientTab(
     settings: AppSettings,
     viewModel: MainViewModel,
+    onPlay: () -> Unit,
     onSaveMix: () -> Unit,
     onDeleteMix: (SavedMix) -> Unit,
 ) {
@@ -398,7 +409,7 @@ private fun AmbientTab(
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SavedMixRow(settings, viewModel::loadMix, onSaveMix, onDeleteMix)
+                SavedMixRow(settings, { viewModel.loadMix(it); onPlay() }, onSaveMix, onDeleteMix)
                 OneKindHint()
             }
         }
@@ -416,8 +427,14 @@ private fun AmbientTab(
                 SoundCard(
                     sound,
                     level,
-                    onToggle = { viewModel.toggleAmbient(sound.id) },
-                    onVolume = { viewModel.setAmbientVolume(sound.id, it) },
+                    onToggle = {
+                        viewModel.toggleAmbient(sound.id)
+                        if (!level.enabled) onPlay()
+                    },
+                    onVolume = {
+                        viewModel.setAmbientVolume(sound.id, it)
+                        if (!level.enabled && it > 0f) onPlay()
+                    },
                 )
             }
         }

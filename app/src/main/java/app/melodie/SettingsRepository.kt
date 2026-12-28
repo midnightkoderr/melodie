@@ -50,6 +50,9 @@ data class Mix(
     val hasSynth: Boolean
         get() = (toneEnabled && toneVolume > 0f) || (noiseType != NoiseType.OFF && noiseVolume > 0f)
 
+    val isEverythingOff: Boolean
+        get() = !toneEnabled && noiseType == NoiseType.OFF && ambient.values.none { it.enabled }
+
     fun withTone(enabled: Boolean): Mix =
         if (enabled) {
             copy(toneEnabled = true, noiseType = NoiseType.OFF, ambient = silencedAmbient())
