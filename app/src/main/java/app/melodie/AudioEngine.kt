@@ -187,7 +187,7 @@ class AudioEngine {
                     track = createTrack().apply { play() }
                 }
             }
-            track?.stop()
+            track.stop()
             Thread.sleep(DRAIN_MS)
         } catch (e: RuntimeException) {
             Log.e(TAG, "Audio output failed", e)
