@@ -396,8 +396,6 @@ private fun TonesTab(
     ) {
         SavedMixRow(settings, { viewModel.loadMix(it); onPlay() }, onDeleteMix)
 
-        OneKindHint()
-
         Section(
             "Binaural beat",
             trailing = {
@@ -509,10 +507,7 @@ private fun AmbientTab(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SavedMixRow(settings, { viewModel.loadMix(it); onPlay() }, onDeleteMix)
-                OneKindHint()
-            }
+            SavedMixRow(settings, { viewModel.loadMix(it); onPlay() }, onDeleteMix)
         }
         SoundCatalog.groups.forEach { (group, sounds) ->
             item(key = group, span = { GridItemSpan(maxLineSpan) }) {
@@ -936,15 +931,6 @@ private fun TimerSheet(playback: PlaybackState, fadeSeconds: Int, onSelect: (Int
 // region Shared pieces
 
 private val ScreenPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp)
-
-@Composable
-private fun OneKindHint() {
-    Text(
-        "Beats, noise and ambient sounds play one at a time. Ambient sounds can be layered.",
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodySmall,
-    )
-}
 
 @Composable
 private fun Section(
