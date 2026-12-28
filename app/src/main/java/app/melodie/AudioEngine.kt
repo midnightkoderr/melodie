@@ -7,6 +7,7 @@ import android.os.Process
 import android.util.Log
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.sin
@@ -28,6 +29,12 @@ class Synth(private val sampleRate: Int = SAMPLE_RATE) {
     @Volatile var carrierHz = 200f
     @Volatile var beatHz = 6f
     @Volatile var toneVolume = 0f
+
+    /**
+     * Off: a different tone in each ear, which needs headphones. On: the carrier in both channels,
+     * pulsing at the beat frequency, which works on any speaker.
+     */
+    @Volatile var pulsing = false
     @Volatile var noiseType = NoiseType.OFF
     @Volatile var noiseVolume = 0f
 
@@ -39,6 +46,7 @@ class Synth(private val sampleRate: Int = SAMPLE_RATE) {
 
     private var leftPhase = 0.0
     private var rightPhase = 0.0
+    private var pulsePhase = 0.0
 
     private val fadeStep = 1000f / (FADE_MS * sampleRate)
     private var fade = 0f
@@ -46,6 +54,7 @@ class Synth(private val sampleRate: Int = SAMPLE_RATE) {
     // Gains glide to their targets over about 20 ms so that slider moves don't produce zipper noise.
     private val glide = 1f - exp(-1f / (0.02f * sampleRate))
     private var toneGain = 0f
+    private var pulse = 0f
     private var whiteGain = 0f
     private var pinkGain = 0f
     private var brownGain = 0f
@@ -68,6 +77,8 @@ class Synth(private val sampleRate: Int = SAMPLE_RATE) {
     fun render(out: ShortArray) {
         val leftStep = TWO_PI * carrierHz / sampleRate
         val rightStep = TWO_PI * (carrierHz + beatHz) / sampleRate
+        val pulseStep = TWO_PI * beatHz / sampleRate
+        val pulseTarget = if (pulsing) 1f else 0f
         val toneTarget = sliderToGain(toneVolume) * TONE_LEVEL
         val noiseTarget = sliderToGain(noiseVolume)
         val whiteTarget = if (noiseType == NoiseType.WHITE) noiseTarget * WHITE_LEVEL else 0f
@@ -79,6 +90,7 @@ class Synth(private val sampleRate: Int = SAMPLE_RATE) {
         var i = 0
         while (i + 1 < out.size) {
             toneGain += (toneTarget - toneGain) * glide
+            pulse += (pulseTarget - pulse) * glide
             whiteGain += (whiteTarget - whiteGain) * glide
             pinkGain += (pinkTarget - pinkGain) * glide
             brownGain += (brownTarget - brownGain) * glide
@@ -91,12 +103,22 @@ class Synth(private val sampleRate: Int = SAMPLE_RATE) {
             if (brownGain > INAUDIBLE) noise += nextBrown() * brownGain
 
             val gain = fade * master
-            out[i++] = toPcm((sin(leftPhase).toFloat() * toneGain + noise) * gain)
-            out[i++] = toPcm((sin(rightPhase).toFloat() * toneGain + noise) * gain)
+            var left = sin(leftPhase).toFloat()
+            var right = sin(rightPhase).toFloat()
+            if (pulse > INAUDIBLE) {
+                // The right channel blends into the left one, so that the two never cancel out in mono.
+                right += (left - right) * pulse
+                val envelope = 1f - pulse * (0.5f + 0.5f * cos(pulsePhase).toFloat())
+                left *= envelope
+                right *= envelope
+            }
+            out[i++] = toPcm((left * toneGain + noise) * gain)
+            out[i++] = toPcm((right * toneGain + noise) * gain)
 
             // The phase carries over between buffers and frequency changes, so the wave never jumps.
             leftPhase = (leftPhase + leftStep) % TWO_PI
             rightPhase = (rightPhase + rightStep) % TWO_PI
+            pulsePhase = (pulsePhase + pulseStep) % TWO_PI
         }
     }
 
@@ -187,7 +209,7 @@ class AudioEngine {
                     track = createTrack().apply { play() }
                 }
             }
-            track?.stop()
+            track.stop()
             Thread.sleep(DRAIN_MS)
         } catch (e: RuntimeException) {
             Log.e(TAG, "Audio output failed", e)

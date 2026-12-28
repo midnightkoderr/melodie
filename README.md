@@ -7,6 +7,7 @@
 ## ✨ Features
 
 - **Binaural beats** synthesized in real time, with adjustable carrier and beat frequencies
+- **Speaker mode:** a pulsing tone at the same beat frequency, for listening without headphones
 - **Brainwave presets:** Delta 2 Hz, Theta 6 Hz, Schumann 7.83 Hz, Alpha 10 Hz, SMR 14 Hz, Beta 18 Hz, Gamma 40 Hz
 - **Colored noise:** white, pink or brown, generated on the device
 - **27 ambient sounds:** rain, storm, water, nature, indoor, travel and music, each with its own volume
@@ -16,7 +17,7 @@
 - **Background playback** with notification controls, on its own or alongside a podcast or audiobook
 - **True black theme** for night use
 
-> 🎧 Headphones are required for the binaural effect.
+> 🎧 Headphones are required for the binaural effect. Without them, use speaker mode.
 
 ## 🔒 Privacy
 

@@ -253,6 +253,7 @@ class BinauralService : Service() {
             carrierHz = mix.carrierHz
             beatHz = mix.beatHz
             toneVolume = if (mix.toneEnabled) mix.toneVolume else 0f
+            pulsing = mix.toneMode == ToneMode.SPEAKER
             noiseType = mix.noiseType
             noiseVolume = mix.noiseVolume
         }

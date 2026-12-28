@@ -14,7 +14,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: check-${{ github.ref }}
+  # Skipped draft runs get their own group, so that they can't cancel a real run
+  group: check-${{ github.ref }}-${{ github.event.pull_request.draft }}
   cancel-in-progress: true
 
 jobs:

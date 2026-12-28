@@ -31,6 +31,9 @@ const val DEFAULT_AMBIENT_VOLUME = 0.5f
 /** All are shorter than the shortest sleep timer. */
 val TIMER_FADE_SECONDS = listOf(30, 60, 300)
 
+/** HEADPHONES is a true binaural beat. SPEAKER is one pulsing tone, which needs no headphones. */
+enum class ToneMode { HEADPHONES, SPEAKER }
+
 /** The volume is kept while a sound is off, so that switching it back on restores its level. */
 data class AmbientLevel(val enabled: Boolean, val volume: Float)
 
@@ -43,6 +46,7 @@ data class Mix(
     val carrierHz: Float = 200f,
     val beatHz: Float = 6f,
     val toneVolume: Float = 0.5f,
+    val toneMode: ToneMode = ToneMode.HEADPHONES,
     val noiseType: NoiseType = NoiseType.OFF,
     val noiseVolume: Float = 0.4f,
     val ambient: Map<String, AmbientLevel> = emptyMap(),
@@ -196,6 +200,7 @@ object SettingsJson {
         .put("carrierHz", rounded(mix.carrierHz))
         .put("beatHz", rounded(mix.beatHz))
         .put("toneVolume", rounded(mix.toneVolume))
+        .put("toneMode", mix.toneMode.name.lowercase())
         .put("noiseType", mix.noiseType.name.lowercase())
         .put("noiseVolume", rounded(mix.noiseVolume))
         .put(
@@ -215,6 +220,8 @@ object SettingsJson {
             carrierHz = json.float("carrierHz", defaults.carrierHz, CARRIER_RANGE),
             beatHz = json.float("beatHz", defaults.beatHz, BEAT_RANGE),
             toneVolume = json.float("toneVolume", defaults.toneVolume, 0f..1f),
+            toneMode = ToneMode.entries.find { it.name.equals(json.optString("toneMode"), ignoreCase = true) }
+                ?: defaults.toneMode,
             noiseType = NoiseType.entries.find { it.name.equals(json.optString("noiseType"), ignoreCase = true) }
                 ?: defaults.noiseType,
             noiseVolume = json.float("noiseVolume", defaults.noiseVolume, 0f..1f),

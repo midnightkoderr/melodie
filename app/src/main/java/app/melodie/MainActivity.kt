@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -74,6 +75,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -84,6 +86,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -232,7 +235,7 @@ private fun MelodieScreen(viewModel: MainViewModel = viewModel()) {
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
-                Tab.TONES -> TonesTab(settings, viewModel, play, onDeleteMix = { mixToDelete = it })
+                Tab.TONES -> TonesTab(settings, viewModel, playback.isPlaying, play, onDeleteMix = { mixToDelete = it })
                 Tab.AMBIENT -> AmbientTab(settings, viewModel, play, onDeleteMix = { mixToDelete = it })
                 Tab.SETTINGS -> SettingsTab(settings, viewModel, onShowCredits = { showCredits = true })
             }
@@ -386,6 +389,7 @@ private fun noiseName(type: NoiseType): String = type.name.lowercase().replaceFi
 private fun TonesTab(
     settings: AppSettings,
     viewModel: MainViewModel,
+    isPlaying: Boolean,
     onPlay: () -> Unit,
     onDeleteMix: (SavedMix) -> Unit,
 ) {
@@ -412,11 +416,17 @@ private fun TonesTab(
             val selected = findBrainwave(mix.beatHz)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Brainwaves.forEach {
+                    val isSelected = mix.toneEnabled && it == selected
                     FilterChip(
-                        selected = mix.toneEnabled && it == selected,
+                        selected = isSelected,
                         onClick = {
-                            viewModel.selectBrainwave(it.hz)
-                            onPlay()
+                            // A second tap stops the beat. It stays selected, so a third tap resumes it.
+                            if (isSelected && isPlaying) {
+                                viewModel.pause()
+                            } else {
+                                viewModel.selectBrainwave(it.hz)
+                                onPlay()
+                            }
                         },
                         label = { Text("${it.name} · ${formatHz(it.hz)}") },
                     )
@@ -442,7 +452,8 @@ private fun TonesTab(
                 enabled = mix.toneEnabled,
                 onChange = viewModel::setToneVolume,
             )
-            HeadphoneBadge()
+            Spacer(Modifier.height(8.dp))
+            ToneModeSetting(mix.toneMode, viewModel::setToneMode)
         }
 
         Section("Background noise") {
@@ -473,8 +484,29 @@ private fun TonesTab(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HeadphoneBadge() {
+private fun ToneModeSetting(mode: ToneMode, onSelect: (ToneMode) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        ToneMode.entries.forEachIndexed { index, option ->
+            SegmentedButton(
+                selected = option == mode,
+                onClick = { onSelect(option) },
+                shape = SegmentedButtonDefaults.itemShape(index, ToneMode.entries.size),
+            ) {
+                Text(if (option == ToneMode.HEADPHONES) "Headphones" else "Speaker")
+            }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    when (mode) {
+        ToneMode.HEADPHONES -> Badge(R.drawable.ic_headphones, "Headphones required for binaural effect")
+        ToneMode.SPEAKER -> Badge(R.drawable.ic_volume_up, "Pulsing tone, works without headphones")
+    }
+}
+
+@Composable
+private fun Badge(icon: Int, text: String) {
     Row(
         Modifier
             .clip(CircleShape)
@@ -484,8 +516,8 @@ private fun HeadphoneBadge() {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         val color = MaterialTheme.colorScheme.onSurfaceVariant
-        Icon(painterResource(R.drawable.ic_headphones), null, Modifier.size(16.dp), tint = color)
-        Text("Headphones required for binaural effect", color = color, style = MaterialTheme.typography.labelMedium)
+        Icon(painterResource(icon), null, Modifier.size(16.dp), tint = color)
+        Text(text, color = color, style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -500,45 +532,109 @@ private fun AmbientTab(
     onPlay: () -> Unit,
     onDeleteMix: (SavedMix) -> Unit,
 ) {
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 156.dp),
-        contentPadding = ScreenPadding,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            SavedMixRow(settings, { viewModel.loadMix(it); onPlay() }, onDeleteMix)
-        }
-        SoundCatalog.groups.forEach { (group, sounds) ->
-            item(key = group, span = { GridItemSpan(maxLineSpan) }) {
-                Text(
-                    group,
-                    Modifier.padding(top = 8.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.titleSmall,
-                )
+    Column(Modifier.fillMaxSize()) {
+        OnNowPanel(settings.mix, viewModel::setAmbientVolume, viewModel::toggleAmbient)
+        LazyVerticalGrid(
+            modifier = Modifier.weight(1f),
+            columns = GridCells.Adaptive(minSize = 156.dp),
+            contentPadding = ScreenPadding,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                SavedMixRow(settings, { viewModel.loadMix(it); onPlay() }, onDeleteMix)
             }
-            items(sounds, key = { it.id }) { sound ->
-                val level = settings.mix.ambient[sound.id] ?: AmbientLevel(false, DEFAULT_AMBIENT_VOLUME)
-                SoundCard(
-                    sound,
-                    level,
-                    onToggle = {
-                        viewModel.toggleAmbient(sound.id)
-                        if (!level.enabled) onPlay()
-                    },
-                    onVolume = { viewModel.setAmbientVolume(sound.id, it) },
-                )
+            SoundCatalog.groups.forEach { (group, sounds) ->
+                item(key = group, span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        group,
+                        Modifier.padding(top = 8.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                }
+                items(sounds, key = { it.id }) { sound ->
+                    val level = settings.mix.ambient[sound.id] ?: AmbientLevel(false, DEFAULT_AMBIENT_VOLUME)
+                    SoundCard(
+                        sound,
+                        level,
+                        onToggle = {
+                            viewModel.toggleAmbient(sound.id)
+                            if (!level.enabled) onPlay()
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Stays above the scrolling grid, so that every volume is in reach wherever the sound itself is. */
+@Composable
+private fun OnNowPanel(mix: Mix, onVolume: (String, Float) -> Unit, onTurnOff: (String) -> Unit) {
+    val active = SoundCatalog.sounds.filter { mix.ambient[it.id]?.enabled == true }
+    Column(Modifier.fillMaxWidth().animateContentSize()) {
+        if (active.isEmpty()) return@Column
+        Column(
+            Modifier
+                .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 8.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 4.dp),
+        ) {
+            Text("On now", style = MaterialTheme.typography.titleSmall)
+            // Three and a half rows: the cut off one shows that there is more to scroll to.
+            Column(Modifier.heightIn(max = 168.dp).verticalScroll(rememberScrollState())) {
+                active.forEach { sound ->
+                    key(sound.id) {
+                        OnNowRow(
+                            sound,
+                            mix.ambient.getValue(sound.id).volume,
+                            onVolume = { onVolume(sound.id, it) },
+                            onTurnOff = { onTurnOff(sound.id) },
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SoundCard(sound: AmbientSound, level: AmbientLevel, onToggle: () -> Unit, onVolume: (Float) -> Unit) {
+private fun OnNowRow(sound: AmbientSound, volume: Float, onVolume: (Float) -> Unit, onTurnOff: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            painterResource(sound.iconId),
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            tint = MaterialTheme.colorScheme.secondary,
+        )
+        Text(
+            sound.name,
+            Modifier.padding(horizontal = 10.dp).width(96.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        NeutralSlider(
+            value = volume,
+            onValueChange = onVolume,
+            modifier = Modifier.weight(1f).semantics { contentDescription = "${sound.name} volume" },
+        )
+        IconButton(onClick = onTurnOff) {
+            Icon(
+                painterResource(R.drawable.ic_close),
+                contentDescription = "Turn off ${sound.name}",
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SoundCard(sound: AmbientSound, level: AmbientLevel, onToggle: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Card(
-        modifier = Modifier.animateContentSize(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (level.enabled) colors.surfaceContainerHighest else colors.surfaceContainerLow,
@@ -572,13 +668,6 @@ private fun SoundCard(sound: AmbientSound, level: AmbientLevel, onToggle: () -> 
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
-            }
-            if (level.enabled) {
-                NeutralSlider(
-                    value = level.volume,
-                    onValueChange = onVolume,
-                    modifier = Modifier.semantics { contentDescription = "${sound.name} volume" },
-                )
             }
         }
     }
@@ -691,7 +780,7 @@ private fun SettingsTab(settings: AppSettings, viewModel: MainViewModel, onShowC
             }
         }
         Section("About") {
-            SettingsRow(R.drawable.ic_info, "Audio credits & FOSS licenses", "Who made the sounds", onShowCredits)
+            SettingsRow(R.drawable.ic_info, "Audio credits & FOSS licenses", "Sounds, libraries and source code", onShowCredits)
             Text(
                 "Melodie works fully offline. It has no network permission and collects nothing.",
                 Modifier.padding(top = 8.dp),
@@ -805,7 +894,15 @@ private fun CreditsSheet(onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
             item {
-                Text("Audio credits", style = MaterialTheme.typography.titleLarge)
+                CreditEntry(
+                    "Melodie",
+                    "Free software: you may use, study, share and change it. It comes with no warranty.",
+                    "https://github.com/midnightkoderr/melodie",
+                    "GNU General Public License v3",
+                    "https://www.gnu.org/licenses/gpl-3.0.html",
+                    links,
+                )
+                Text("Audio", Modifier.padding(top = 20.dp), style = MaterialTheme.typography.titleLarge)
                 Text(
                     "All recordings were changed for Melodie: trimmed, matched in loudness, crossfaded into " +
                         "loops and converted to Opus. The adapted CC BY-SA sounds are shared under the same license.",
@@ -815,21 +912,40 @@ private fun CreditsSheet(onDismiss: () -> Unit) {
                 )
             }
             items(SoundCatalog.sounds, key = { it.id }) { sound ->
-                CreditEntry(sound.name, "by ${sound.author}", sound.sourceUrl, sound.license.label, sound.license.url, links)
+                CreditEntry(
+                    sound.name,
+                    "${sound.title}, by ${sound.author}",
+                    sound.sourceUrl,
+                    sound.license.label,
+                    sound.license.url,
+                    links,
+                )
             }
             item {
                 Text("Software", Modifier.padding(top = 20.dp), style = MaterialTheme.typography.titleLarge)
             }
-            items(SoftwareCredits) { (name, url) ->
+            items(ApacheCredits) { (name, url) ->
                 CreditEntry(name, null, url, "Apache License 2.0", "https://www.apache.org/licenses/LICENSE-2.0", links)
+            }
+            item {
+                CreditEntry(
+                    "Protocol Buffers",
+                    "Copyright 2008 Google Inc.",
+                    "https://github.com/protocolbuffers/protobuf",
+                    "BSD 3-Clause License",
+                    "https://opensource.org/license/bsd-3-clause",
+                    links,
+                )
             }
         }
     }
 }
 
-private val SoftwareCredits = listOf(
+private val ApacheCredits = listOf(
     "AndroidX, Jetpack Compose and Media3" to "https://github.com/androidx",
     "Kotlin and kotlinx.coroutines" to "https://github.com/JetBrains/kotlin",
+    "Okio" to "https://github.com/square/okio",
+    "Guava" to "https://github.com/google/guava",
     "Material Symbols icons" to "https://github.com/google/material-design-icons",
 )
 
@@ -837,7 +953,7 @@ private val SoftwareCredits = listOf(
 @Composable
 private fun CreditEntry(
     title: String,
-    author: String?,
+    details: String?,
     sourceUrl: String,
     license: String,
     licenseUrl: String?,
@@ -851,7 +967,7 @@ private fun CreditEntry(
     }
     Column(Modifier.padding(vertical = 10.dp)) {
         Text(title, fontWeight = FontWeight.Medium)
-        author?.let {
+        details?.let {
             Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
         Text(
@@ -962,12 +1078,13 @@ private fun NeutralSlider(
     enabled: Boolean = true,
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
 ) {
+    val state = remember(valueRange) { SliderState(value, trackRange = valueRange) }
+    state.value = value
     Slider(
-        value = value,
+        state = state,
         onValueChange = onValueChange,
         modifier = modifier,
         enabled = enabled,
-        valueRange = valueRange,
         colors = SliderDefaults.colors(inactiveTrackColor = TrackGray),
     )
 }

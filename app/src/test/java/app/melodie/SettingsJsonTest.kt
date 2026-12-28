@@ -11,6 +11,7 @@ class SettingsJsonTest {
         carrierHz = 240f,
         beatHz = 2.5f,
         toneVolume = 0.6f,
+        toneMode = ToneMode.SPEAKER,
         noiseType = NoiseType.BROWN,
         noiseVolume = 0.35f,
         ambient = mapOf("rain" to AmbientLevel(false, 0.7f), "waves" to AmbientLevel(false, 0.2f)),
