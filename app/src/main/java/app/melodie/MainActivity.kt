@@ -64,6 +64,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -116,6 +117,7 @@ class MainActivity : ComponentActivity() {
 
 private val Indigo = Color(0xFF9FA8FF)
 private val Teal = Color(0xFF6FD6CA)
+private val TrackGray = Color(0xFF3A3A42)
 
 private val OledColors = darkColorScheme(
     primary = Indigo,
@@ -532,7 +534,7 @@ private fun SoundCard(sound: AmbientSound, level: AmbientLevel, onToggle: () -> 
                 }
             }
             if (level.enabled) {
-                Slider(
+                NeutralSlider(
                     value = level.volume,
                     onValueChange = onVolume,
                     modifier = Modifier.semantics { contentDescription = "${sound.name} volume" },
@@ -841,6 +843,25 @@ private fun Section(
     }
 }
 
+/** The default inactive track has the color of selected buttons, which makes silent sliders look switched on. */
+@Composable
+private fun NeutralSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+) {
+    Slider(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        enabled = enabled,
+        valueRange = valueRange,
+        colors = SliderDefaults.colors(inactiveTrackColor = TrackGray),
+    )
+}
+
 @Composable
 private fun LabeledSlider(
     label: String,
@@ -854,7 +875,7 @@ private fun LabeledSlider(
         Text(label, style = MaterialTheme.typography.bodyMedium)
         Text(readout, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
     }
-    Slider(
+    NeutralSlider(
         value = value,
         onValueChange = onChange,
         valueRange = range,
