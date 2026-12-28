@@ -9,7 +9,7 @@ class MixTest {
     private val on = AmbientLevel(true, 0.7f)
 
     private fun Mix.kindsOn() =
-        listOf(toneEnabled, noiseType != NoiseType.OFF, ambient.values.any { it.enabled }).count { it }
+        listOf(toneEnabled, noiseType != NoiseType.OFF, frequency.enabled, ambient.values.any { it.enabled }).count { it }
 
     @Test
     fun `switching one kind on switches the others off`() {
@@ -21,7 +21,11 @@ class MixTest {
         assertEquals(1, noise.kindsOn())
         assertTrue(noise.audibleAmbient.isEmpty())
 
-        val tone = noise.withTone(true)
+        val frequency = noise.withFrequency(noise.frequency.copy(enabled = true))
+        assertEquals(1, frequency.kindsOn())
+        assertTrue(frequency.hasSynth)
+
+        val tone = frequency.withTone(true)
         assertEquals(1, tone.kindsOn())
         assertTrue(tone.toneEnabled)
     }

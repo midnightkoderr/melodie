@@ -52,6 +52,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -98,6 +100,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
@@ -107,6 +110,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -116,6 +121,8 @@ import java.text.NumberFormat
 import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.log2
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
@@ -162,6 +169,7 @@ private val OledColors = darkColorScheme(
 
 private enum class Tab(val label: String, val icon: Int) {
     TONES("Tones", R.drawable.ic_graphic_eq),
+    FREQUENCY("Frequency", R.drawable.ic_airwave),
     AMBIENT("Ambient", R.drawable.ic_waves),
     SETTINGS("Settings", R.drawable.ic_settings),
 }
@@ -236,6 +244,7 @@ private fun MelodieScreen(viewModel: MainViewModel = viewModel()) {
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
                 Tab.TONES -> TonesTab(settings, viewModel, playback.isPlaying, play, onDeleteMix = { mixToDelete = it })
+                Tab.FREQUENCY -> FrequencyTab(settings.mix.frequency, viewModel::updateFrequency, play)
                 Tab.AMBIENT -> AmbientTab(settings, viewModel, play, onDeleteMix = { mixToDelete = it })
                 Tab.SETTINGS -> SettingsTab(settings, viewModel, onShowCredits = { showCredits = true })
             }
@@ -373,6 +382,9 @@ private fun describe(mix: Mix): String {
     return when {
         mix.toneEnabled -> "${findBrainwave(mix.beatHz)?.name ?: "Binaural beat"} · ${formatHz(mix.beatHz)}"
         mix.noiseType != NoiseType.OFF -> "${noiseName(mix.noiseType)} noise"
+        mix.frequency.enabled && mix.frequency.sweep ->
+            "Sweep · ${formatHz(mix.frequency.hz)} to ${formatHz(mix.frequency.sweepEndHz)}"
+        mix.frequency.enabled -> "${waveformName(mix.frequency.waveform)} · ${formatHz(mix.frequency.hz)}"
         ambient.isNotEmpty() -> ambient.joinToString(" + ") { it.name }
         else -> "Nothing selected"
     }
@@ -480,6 +492,14 @@ private fun TonesTab(
                 enabled = mix.noiseType != NoiseType.OFF,
                 onChange = viewModel::setNoiseVolume,
             )
+            LabeledSlider(
+                "Warmth",
+                if (mix.noiseWarmth == 0f) "Bright" else formatPercent(mix.noiseWarmth),
+                mix.noiseWarmth,
+                0f..1f,
+                enabled = mix.noiseType != NoiseType.OFF,
+                onChange = viewModel::setNoiseWarmth,
+            )
         }
     }
 }
@@ -520,6 +540,163 @@ private fun Badge(icon: Int, text: String) {
         Text(text, color = color, style = MaterialTheme.typography.labelMedium)
     }
 }
+
+// endregion
+
+// region Frequency
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FrequencyTab(
+    tone: FrequencyTone,
+    onUpdate: ((FrequencyTone) -> FrequencyTone) -> Unit,
+    onPlay: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(ScreenPadding),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Section(
+            "Tone",
+            trailing = {
+                Switch(
+                    checked = tone.enabled,
+                    onCheckedChange = { enabled ->
+                        onUpdate { it.copy(enabled = enabled) }
+                        if (enabled) onPlay()
+                    },
+                    modifier = Modifier.semantics { contentDescription = "Tone" },
+                )
+            },
+        ) {
+            Text(
+                formatHz(tone.hz),
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.displayMedium,
+            )
+            FrequencyField { hz ->
+                onUpdate { it.copy(enabled = true, hz = hz) }
+                onPlay()
+            }
+            Spacer(Modifier.height(12.dp))
+            PitchSlider(if (tone.sweep) "Start" else "Frequency", tone.hz) { hz -> onUpdate { it.copy(hz = hz) } }
+            LabeledSlider("Volume", formatPercent(tone.volume), tone.volume, 0f..1f) { volume ->
+                onUpdate { it.copy(volume = volume) }
+            }
+            Text(
+                "Start quietly. High tones can harm your ears before they sound loud.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+
+        Section("Waveform") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Waveform.entries.forEach { waveform ->
+                    FilterChip(
+                        selected = tone.waveform == waveform,
+                        onClick = { onUpdate { it.copy(waveform = waveform) } },
+                        label = { Text(waveformName(waveform)) },
+                    )
+                }
+            }
+        }
+
+        Section(
+            "Sweep",
+            trailing = {
+                Switch(
+                    checked = tone.sweep,
+                    onCheckedChange = { sweep -> onUpdate { it.copy(sweep = sweep) } },
+                    modifier = Modifier.semantics { contentDescription = "Sweep" },
+                )
+            },
+        ) {
+            if (tone.sweep) {
+                PitchSlider("End", tone.sweepEndHz) { hz -> onUpdate { it.copy(sweepEndHz = hz) } }
+                LabeledSlider(
+                    "Time each way",
+                    "${tone.sweepSeconds.roundToInt()} s",
+                    tone.sweepSeconds,
+                    SWEEP_SECONDS_RANGE,
+                ) { seconds -> onUpdate { it.copy(sweepSeconds = seconds.roundToInt().toFloat()) } }
+            } else {
+                SectionHint("Glides between two frequencies and back")
+            }
+        }
+
+        Section(
+            "Pulse",
+            trailing = {
+                Switch(
+                    checked = tone.pulse,
+                    onCheckedChange = { pulse -> onUpdate { it.copy(pulse = pulse) } },
+                    modifier = Modifier.semantics { contentDescription = "Pulse" },
+                )
+            },
+        ) {
+            if (tone.pulse) {
+                LabeledSlider("Pulses per second", formatHz(tone.pulseHz), tone.pulseHz, BEAT_RANGE) { hz ->
+                    onUpdate { it.copy(pulseHz = (hz * 2).roundToInt() / 2f) }
+                }
+            } else {
+                SectionHint("Turns the tone up and down in an even rhythm (isochronic)")
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionHint(text: String) {
+    Text(
+        text,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+/** Plays the typed frequency as soon as it is confirmed. */
+@Composable
+private fun FrequencyField(onSubmit: (Float) -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
+    val focus = LocalFocusManager.current
+    val hz = text.trim().replace(',', '.').toFloatOrNull()?.takeIf { it in FREQUENCY_RANGE }
+    val submit = {
+        if (hz != null) {
+            onSubmit(hz)
+            text = ""
+            focus.clearFocus()
+        }
+    }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { text = it.take(8) },
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("Type a frequency in Hz") },
+        singleLine = true,
+        isError = text.isNotBlank() && hz == null,
+        supportingText = { Text("From 20 to 20,000 Hz") },
+        trailingIcon = {
+            TextButton(onClick = submit, enabled = hz != null) { Text("Play") }
+        },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { submit() }),
+    )
+}
+
+/** Moves evenly in octaves, since most of a plain 20 to 20,000 Hz slider would be very high tones. */
+@Composable
+private fun PitchSlider(label: String, hz: Float, onChange: (Float) -> Unit) {
+    val octaves = log2(FREQUENCY_RANGE.endInclusive / FREQUENCY_RANGE.start)
+    LabeledSlider(label, formatHz(hz), log2(hz / FREQUENCY_RANGE.start) / octaves, 0f..1f) { position ->
+        val exact = FREQUENCY_RANGE.start * 2f.pow(position * octaves)
+        val precision = if (exact < 1000) 1 else 10
+        onChange(((exact / precision).roundToInt() * precision).toFloat().coerceIn(FREQUENCY_RANGE))
+    }
+}
+
+private fun waveformName(waveform: Waveform): String =
+    waveform.name.lowercase().replaceFirstChar(Char::uppercase)
 
 // endregion
 
