@@ -12,9 +12,19 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,7 +92,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.painterResource
@@ -311,13 +324,41 @@ private fun NowPlayingBar(
                 Icon(painterResource(R.drawable.ic_stop), contentDescription = "Stop")
             }
         }
-        FilledIconButton(
-            onClick = if (playback.isPlaying) onPause else onPlay,
-            modifier = Modifier.size(52.dp),
-        ) {
+        PlayPauseButton(playback.isPlaying, onClick = if (playback.isPlaying) onPause else onPlay)
+    }
+}
+
+/** A circle while paused and a rounded square while playing, so that the state shows at a glance. */
+@Composable
+private fun PlayPauseButton(isPlaying: Boolean, onClick: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    val interactions = remember { MutableInteractionSource() }
+    val isPressed by interactions.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (isPressed) 0.9f else 1f, label = "press")
+    val corner by animateDpAsState(if (isPlaying) 16.dp else 26.dp, label = "shape")
+
+    FilledIconButton(
+        onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+            onClick()
+        },
+        modifier = Modifier.size(52.dp).graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        },
+        shape = RoundedCornerShape(corner),
+        interactionSource = interactions,
+    ) {
+        AnimatedContent(
+            targetState = isPlaying,
+            transitionSpec = {
+                (fadeIn() + scaleIn(initialScale = 0.6f)) togetherWith (fadeOut() + scaleOut(targetScale = 0.6f))
+            },
+            label = "icon",
+        ) { playing ->
             Icon(
-                painterResource(if (playback.isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow),
-                contentDescription = if (playback.isPlaying) "Pause" else "Play",
+                painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow),
+                contentDescription = if (playing) "Pause" else "Play",
                 modifier = Modifier.size(32.dp),
             )
         }
