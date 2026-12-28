@@ -94,8 +94,10 @@ class BinauralService : Service() {
 
     private var mix: Mix? = null
     private var hasFocus = false
-    private var resumeOnFocusGain = false
+    private var resumeAfterInterruption = false
+    private var playAlongside = false
     private var stopJob: Job? = null
+    private var callJob: Job? = null
     private var timerJob: Job? = null
     private var noisyReceiverRegistered = false
 
@@ -139,6 +141,13 @@ class BinauralService : Service() {
             }
         }
         scope.launch {
+            app.repository.settings.filterNotNull().map { it.playAlongside }.distinctUntilChanged().collect {
+                playAlongside = it
+                if (it) abandonFocus()
+                if (isPlaying) play() // Takes focus or starts watching for calls, whichever now applies.
+            }
+        }
+        scope.launch {
             controller.state.map { it.timerGain }.distinctUntilChanged().collect {
                 engine.synth.masterGain = it
                 mixer.masterGain = it
@@ -176,11 +185,12 @@ class BinauralService : Service() {
     private fun play() {
         stopJob?.cancel()
         stopJob = null
-        resumeOnFocusGain = false
-        if (!hasFocus) {
+        resumeAfterInterruption = false
+        if (!playAlongside && !hasFocus) {
             hasFocus = audioManager.requestAudioFocus(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         }
-        if (!hasFocus) { // For example during a phone call.
+        val allowed = if (playAlongside) !isInCall() else hasFocus
+        if (!allowed) { // For example during a phone call.
             if (!isPlaying) stop()
             return
         }
@@ -198,19 +208,20 @@ class BinauralService : Service() {
             noisyReceiverRegistered = true
         }
         startTimer()
+        watchCalls()
         publishState()
     }
 
     /** Keeps the notification, so that playback can be resumed from the lock screen. */
     private fun pause() {
-        resumeOnFocusGain = false
+        resumeAfterInterruption = false
         if (!isPlaying) return
         haltAudio()
         publishState()
     }
 
     private fun stop() {
-        resumeOnFocusGain = false
+        resumeAfterInterruption = false
         haltAudio()
         abandonFocus()
         controller.updateState { it.copy(isActive = false) }
@@ -283,16 +294,41 @@ class BinauralService : Service() {
         when (change) {
             AudioManager.AUDIOFOCUS_GAIN -> {
                 hasFocus = true
-                if (resumeOnFocusGain) play()
+                if (resumeAfterInterruption) play()
             }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                val wasPlaying = isPlaying || resumeOnFocusGain
-                pause()
-                resumeOnFocusGain = wasPlaying
-            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> pauseForInterruption()
             AudioManager.AUDIOFOCUS_LOSS -> {
                 pause()
                 abandonFocus()
+            }
+        }
+    }
+
+    private fun pauseForInterruption() {
+        val wasPlaying = isPlaying || resumeAfterInterruption
+        pause()
+        resumeAfterInterruption = wasPlaying
+    }
+
+    private fun isInCall() = audioManager.mode != AudioManager.MODE_NORMAL
+
+    /**
+     * Playing alongside other apps means not holding audio focus, and so not hearing about calls either.
+     * The audio mode covers ringing, phone calls and internet calls, and reading it needs no permission.
+     */
+    private fun watchCalls() {
+        callJob?.cancel()
+        callJob = null
+        if (!playAlongside) return
+        callJob = scope.launch {
+            while (isPlaying || resumeAfterInterruption) {
+                delay(CALL_CHECK_MS)
+                if (isInCall()) {
+                    if (isPlaying) pauseForInterruption()
+                } else if (resumeAfterInterruption) {
+                    play() // Starts a new watcher.
+                    return@launch
+                }
             }
         }
     }
@@ -398,6 +434,7 @@ class BinauralService : Service() {
 
         /** The 50 ms fade plus the time the audio buffers need to drain. */
         private const val FADE_OUT_WAIT_MS = 300L
+        private const val CALL_CHECK_MS = 1_000L
 
         fun intent(context: Context, action: String): Intent =
             Intent(context, BinauralService::class.java).setAction(action)

@@ -73,6 +73,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setHaptics(enabled: Boolean) = repository.update { it.copy(haptics = enabled) }
 
+    fun setPlayAlongside(enabled: Boolean) = repository.update { it.copy(playAlongside = enabled) }
+
     /** Saves the current mix. An existing mix of the same name is replaced. */
     fun saveMix(name: String) {
         val cleaned = SettingsJson.cleanName(name)

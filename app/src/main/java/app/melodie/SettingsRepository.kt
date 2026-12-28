@@ -89,6 +89,7 @@ data class AppSettings(
     val mix: Mix = Mix(),
     val savedMixes: List<SavedMix> = emptyList(),
     val haptics: Boolean = true,
+    val playAlongside: Boolean = false,
 )
 
 private val Context.dataStore by preferencesDataStore(
@@ -148,6 +149,7 @@ object SettingsJson {
         .put("app", APP)
         .put("version", VERSION)
         .put("haptics", settings.haptics)
+        .put("playAlongside", settings.playAlongside)
         .put("current", encodeMix(settings.mix))
         .put(
             "savedMixes",
@@ -176,6 +178,7 @@ object SettingsJson {
                 SavedMix(cleanName(entry.getString("name")), decodeMix(entry.getJSONObject("mix")))
             }.filter { it.name.isNotEmpty() }.distinctBy { it.name },
             haptics = root.optBoolean("haptics", true),
+            playAlongside = root.optBoolean("playAlongside", false),
         )
     }
 

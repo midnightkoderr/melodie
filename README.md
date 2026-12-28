@@ -11,7 +11,7 @@
 - **One kind at a time:** beats, noise or ambient sounds, while ambient sounds can be layered with each other
 - **Saved mixes**, plus JSON export and import for backups
 - **Sleep timer:** 15, 30, 45 or 60 minutes, fading out over the last 30 seconds
-- **Background playback** with notification controls
+- **Background playback** with notification controls, on its own or alongside a podcast or audiobook
 - **True black theme** for night use
 
 > 🎧 Headphones are required for the binaural effect.

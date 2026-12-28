@@ -667,31 +667,21 @@ private fun SettingsTab(settings: AppSettings, viewModel: MainViewModel, onShowC
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(ScreenPadding),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Section("Controls") {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .toggleable(settings.haptics, role = Role.Switch, onValueChange = viewModel::setHaptics)
-                    .padding(vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_vibration),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Column(Modifier.weight(1f)) {
-                    Text("Haptic feedback", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "Vibrate lightly on play and pause",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-                Switch(checked = settings.haptics, onCheckedChange = null)
-            }
+        Section("Playback") {
+            SettingsSwitch(
+                R.drawable.ic_podcasts,
+                "Play alongside other apps",
+                "Keep playing under a podcast or audiobook",
+                settings.playAlongside,
+                viewModel::setPlayAlongside,
+            )
+            SettingsSwitch(
+                R.drawable.ic_vibration,
+                "Haptic feedback",
+                "Vibrate lightly on play and pause",
+                settings.haptics,
+                viewModel::setHaptics,
+            )
         }
         Section("Backup") {
             SettingsRow(R.drawable.ic_upload, "Export backup", "Save settings and mixes to a JSON file") {
@@ -727,6 +717,36 @@ private inline fun runCatchingNoActivity(block: () -> Unit) {
     try {
         block()
     } catch (_: ActivityNotFoundException) {
+    }
+}
+
+@Composable
+private fun SettingsSwitch(
+    icon: Int,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .toggleable(checked, role = Role.Switch, onValueChange = onChange)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(painterResource(icon), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                subtitle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
