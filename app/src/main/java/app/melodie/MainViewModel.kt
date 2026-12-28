@@ -66,9 +66,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         mix.withAmbient(id, toggled)
     }
 
-    /** Moving the slider also switches the sound on, or off at zero. */
+    /** The sound stays on at zero, because its slider would disappear in the middle of a drag. */
     fun setAmbientVolume(id: String, volume: Float) = updateMix {
-        it.withAmbient(id, AmbientLevel(enabled = volume > 0f, volume = volume))
+        it.withAmbient(id, AmbientLevel(enabled = true, volume = volume))
     }
 
     /** Saves the current mix. An existing mix of the same name is replaced. */

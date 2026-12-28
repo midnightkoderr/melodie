@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -484,10 +485,7 @@ private fun AmbientTab(
                         viewModel.toggleAmbient(sound.id)
                         if (!level.enabled) onPlay()
                     },
-                    onVolume = {
-                        viewModel.setAmbientVolume(sound.id, it)
-                        if (!level.enabled && it > 0f) onPlay()
-                    },
+                    onVolume = { viewModel.setAmbientVolume(sound.id, it) },
                 )
             }
         }
@@ -498,6 +496,7 @@ private fun AmbientTab(
 private fun SoundCard(sound: AmbientSound, level: AmbientLevel, onToggle: () -> Unit, onVolume: (Float) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Card(
+        modifier = Modifier.animateContentSize(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (level.enabled) colors.surfaceContainerHighest else colors.surfaceContainerLow,
@@ -532,11 +531,13 @@ private fun SoundCard(sound: AmbientSound, level: AmbientLevel, onToggle: () -> 
                     )
                 }
             }
-            Slider(
-                value = if (level.enabled) level.volume else 0f,
-                onValueChange = onVolume,
-                modifier = Modifier.semantics { contentDescription = "${sound.name} volume" },
-            )
+            if (level.enabled) {
+                Slider(
+                    value = level.volume,
+                    onValueChange = onVolume,
+                    modifier = Modifier.semantics { contentDescription = "${sound.name} volume" },
+                )
+            }
         }
     }
 }
