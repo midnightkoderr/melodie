@@ -10,6 +10,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
+import kotlin.math.pow
 import kotlin.math.sin
 
 const val SAMPLE_RATE = 44_100
@@ -38,6 +39,9 @@ class Synth(private val sampleRate: Int = SAMPLE_RATE) {
     @Volatile var noiseType = NoiseType.OFF
     @Volatile var noiseVolume = 0f
 
+    /** Softens the highs of the noise: 0 leaves it as it is, 1 is the darkest. */
+    @Volatile var noiseWarmth = 0f
+
     /** Sleep timer fade, 0..1. */
     @Volatile var masterGain = 1f
 
@@ -59,6 +63,10 @@ class Synth(private val sampleRate: Int = SAMPLE_RATE) {
     private var pinkGain = 0f
     private var brownGain = 0f
     private var master = 1f
+
+    // One-pole low-pass for the noise. A coefficient of 1 passes everything through unchanged.
+    private var warmthCoefficient = 1f
+    private var warmNoise = 0f
 
     private var rng = 0x2545F491
     private var b0 = 0f
@@ -84,6 +92,7 @@ class Synth(private val sampleRate: Int = SAMPLE_RATE) {
         val whiteTarget = if (noiseType == NoiseType.WHITE) noiseTarget * WHITE_LEVEL else 0f
         val pinkTarget = if (noiseType == NoiseType.PINK) noiseTarget * PINK_LEVEL else 0f
         val brownTarget = if (noiseType == NoiseType.BROWN) noiseTarget * BROWN_LEVEL else 0f
+        val warmthTarget = warmthCoefficientFor(noiseWarmth)
         val masterTarget = masterGain
         val fadeTarget = playing
 
@@ -101,6 +110,9 @@ class Synth(private val sampleRate: Int = SAMPLE_RATE) {
             if (whiteGain > INAUDIBLE) noise += nextWhite() * whiteGain
             if (pinkGain > INAUDIBLE) noise += nextPink() * pinkGain
             if (brownGain > INAUDIBLE) noise += nextBrown() * brownGain
+            warmthCoefficient += (warmthTarget - warmthCoefficient) * glide
+            warmNoise += (noise - warmNoise) * warmthCoefficient
+            noise = warmNoise
 
             val gain = fade * master
             var left = sin(leftPhase).toFloat()
@@ -120,6 +132,13 @@ class Synth(private val sampleRate: Int = SAMPLE_RATE) {
             rightPhase = (rightPhase + rightStep) % TWO_PI
             pulsePhase = (pulsePhase + pulseStep) % TWO_PI
         }
+    }
+
+    /** The slider moves the cutoff from 16 kHz down to 500 Hz, evenly in octaves. */
+    private fun warmthCoefficientFor(warmth: Float): Float {
+        if (warmth <= 0f) return 1f
+        val cutoff = 16_000.0 * (500.0 / 16_000.0).pow(warmth.toDouble())
+        return (1 - exp(-TWO_PI * cutoff / sampleRate)).toFloat()
     }
 
     private fun toPcm(sample: Float): Short =

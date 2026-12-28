@@ -480,6 +480,14 @@ private fun TonesTab(
                 enabled = mix.noiseType != NoiseType.OFF,
                 onChange = viewModel::setNoiseVolume,
             )
+            LabeledSlider(
+                "Warmth",
+                if (mix.noiseWarmth == 0f) "Bright" else formatPercent(mix.noiseWarmth),
+                mix.noiseWarmth,
+                0f..1f,
+                enabled = mix.noiseType != NoiseType.OFF,
+                onChange = viewModel::setNoiseWarmth,
+            )
         }
     }
 }

@@ -137,6 +137,23 @@ class SynthTest {
     }
 
     @Test
+    fun `warmth softens the highs and keeps the lows`() {
+        fun density(warmth: Float, center: Int): Double {
+            val synth = Synth().apply {
+                noiseType = NoiseType.WHITE
+                noiseVolume = 1f
+                noiseWarmth = warmth
+                playing = true
+            }
+            synth.renderSeconds(1.0)
+            val audio = synth.renderSeconds(4.0).channel(0)
+            return 10 * log10((0 until 60).sumOf { n -> audio.amplitudeAt(center + n * 1.7).let { it * it } })
+        }
+        assertEquals("lows", 0.0, density(1f, 100) - density(0f, 100), 2.0)
+        assertTrue("highs", density(1f, 8000) - density(0f, 8000) < -15)
+    }
+
+    @Test
     fun `full mix rarely reaches full scale and never wraps around`() {
         val synth = Synth().apply { toneVolume = 1f; noiseVolume = 1f; playing = true }
         for (type in listOf(NoiseType.WHITE, NoiseType.PINK, NoiseType.BROWN)) {

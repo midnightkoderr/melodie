@@ -49,6 +49,7 @@ data class Mix(
     val toneMode: ToneMode = ToneMode.HEADPHONES,
     val noiseType: NoiseType = NoiseType.OFF,
     val noiseVolume: Float = 0.4f,
+    val noiseWarmth: Float = 0f,
     val ambient: Map<String, AmbientLevel> = emptyMap(),
 ) {
     val audibleAmbient: Map<String, Float>
@@ -203,6 +204,7 @@ object SettingsJson {
         .put("toneMode", mix.toneMode.name.lowercase())
         .put("noiseType", mix.noiseType.name.lowercase())
         .put("noiseVolume", rounded(mix.noiseVolume))
+        .put("noiseWarmth", rounded(mix.noiseWarmth))
         .put(
             "ambient",
             JSONObject().apply {
@@ -225,6 +227,7 @@ object SettingsJson {
             noiseType = NoiseType.entries.find { it.name.equals(json.optString("noiseType"), ignoreCase = true) }
                 ?: defaults.noiseType,
             noiseVolume = json.float("noiseVolume", defaults.noiseVolume, 0f..1f),
+            noiseWarmth = json.float("noiseWarmth", defaults.noiseWarmth, 0f..1f),
             ambient = ambient.keys().asSequence().filter { it in SoundCatalog.byId }.associateWith { id ->
                 val level = ambient.getJSONObject(id)
                 AmbientLevel(level.optBoolean("enabled"), level.float("volume", DEFAULT_AMBIENT_VOLUME, 0f..1f))

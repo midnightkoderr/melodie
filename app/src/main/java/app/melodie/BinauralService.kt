@@ -256,6 +256,7 @@ class BinauralService : Service() {
             pulsing = mix.toneMode == ToneMode.SPEAKER
             noiseType = mix.noiseType
             noiseVolume = mix.noiseVolume
+            noiseWarmth = mix.noiseWarmth
         }
         // With only ambient sounds on there is no reason to keep streaming silence.
         if (isPlaying && mix.hasSynth) engine.start() else engine.stop()

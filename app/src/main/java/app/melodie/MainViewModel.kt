@@ -57,6 +57,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setNoiseType(type: NoiseType) = updateMix { it.withNoise(type) }
     fun setNoiseVolume(volume: Float) = updateMix { it.copy(noiseVolume = volume) }
 
+    fun setNoiseWarmth(warmth: Float) = updateMix { it.copy(noiseWarmth = warmth) }
+
     fun toggleAmbient(id: String) = updateMix { mix ->
         val level = mix.ambient[id]
         val toggled = when {
