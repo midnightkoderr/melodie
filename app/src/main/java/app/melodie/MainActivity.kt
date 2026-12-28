@@ -43,7 +43,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -187,7 +186,14 @@ private fun MelodieScreen(viewModel: MainViewModel = viewModel()) {
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text("Melodie") },
-                actions = { TimerButton(playback) { showTimer = true } },
+                actions = {
+                    if (tab != Tab.SETTINGS) {
+                        IconButton(onClick = { showSaveMix = true }) {
+                            Icon(painterResource(R.drawable.ic_bookmark_add), contentDescription = "Save mix")
+                        }
+                    }
+                    TimerButton(playback) { showTimer = true }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Black),
             )
         },
@@ -213,8 +219,8 @@ private fun MelodieScreen(viewModel: MainViewModel = viewModel()) {
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
-                Tab.TONES -> TonesTab(settings, viewModel, play, { showSaveMix = true }, { mixToDelete = it })
-                Tab.AMBIENT -> AmbientTab(settings, viewModel, play, { showSaveMix = true }, { mixToDelete = it })
+                Tab.TONES -> TonesTab(settings, viewModel, play, onDeleteMix = { mixToDelete = it })
+                Tab.AMBIENT -> AmbientTab(settings, viewModel, play, onDeleteMix = { mixToDelete = it })
                 Tab.SETTINGS -> SettingsTab(viewModel, onShowCredits = { showCredits = true })
             }
         }
@@ -340,7 +346,6 @@ private fun TonesTab(
     settings: AppSettings,
     viewModel: MainViewModel,
     onPlay: () -> Unit,
-    onSaveMix: () -> Unit,
     onDeleteMix: (SavedMix) -> Unit,
 ) {
     val mix = settings.mix
@@ -348,7 +353,7 @@ private fun TonesTab(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(ScreenPadding),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        SavedMixRow(settings, { viewModel.loadMix(it); onPlay() }, onSaveMix, onDeleteMix)
+        SavedMixRow(settings, { viewModel.loadMix(it); onPlay() }, onDeleteMix)
 
         OneKindHint()
 
@@ -454,7 +459,6 @@ private fun AmbientTab(
     settings: AppSettings,
     viewModel: MainViewModel,
     onPlay: () -> Unit,
-    onSaveMix: () -> Unit,
     onDeleteMix: (SavedMix) -> Unit,
 ) {
     LazyVerticalGrid(
@@ -465,7 +469,7 @@ private fun AmbientTab(
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SavedMixRow(settings, { viewModel.loadMix(it); onPlay() }, onSaveMix, onDeleteMix)
+                SavedMixRow(settings, { viewModel.loadMix(it); onPlay() }, onDeleteMix)
                 OneKindHint()
             }
         }
@@ -552,19 +556,10 @@ private fun SoundCard(sound: AmbientSound, level: AmbientLevel, onToggle: () -> 
 private fun SavedMixRow(
     settings: AppSettings,
     onLoad: (SavedMix) -> Unit,
-    onSave: () -> Unit,
     onDelete: (SavedMix) -> Unit,
 ) {
+    if (settings.savedMixes.isEmpty()) return
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        item {
-            AssistChip(
-                onClick = onSave,
-                label = { Text("Save mix") },
-                leadingIcon = {
-                    Icon(painterResource(R.drawable.ic_bookmark_add), null, Modifier.size(18.dp))
-                },
-            )
-        }
         items(settings.savedMixes, key = { it.name }) { saved ->
             InputChip(
                 selected = saved.mix == settings.mix,
