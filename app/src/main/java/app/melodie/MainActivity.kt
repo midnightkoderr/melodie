@@ -450,7 +450,8 @@ private fun TonesTab(
                 enabled = mix.toneEnabled,
                 onChange = viewModel::setToneVolume,
             )
-            HeadphoneBadge()
+            Spacer(Modifier.height(8.dp))
+            ToneModeSetting(mix.toneMode, viewModel::setToneMode)
         }
 
         Section("Background noise") {
@@ -481,8 +482,29 @@ private fun TonesTab(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HeadphoneBadge() {
+private fun ToneModeSetting(mode: ToneMode, onSelect: (ToneMode) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        ToneMode.entries.forEachIndexed { index, option ->
+            SegmentedButton(
+                selected = option == mode,
+                onClick = { onSelect(option) },
+                shape = SegmentedButtonDefaults.itemShape(index, ToneMode.entries.size),
+            ) {
+                Text(if (option == ToneMode.HEADPHONES) "Headphones" else "Speaker")
+            }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    when (mode) {
+        ToneMode.HEADPHONES -> Badge(R.drawable.ic_headphones, "Headphones required for binaural effect")
+        ToneMode.SPEAKER -> Badge(R.drawable.ic_volume_up, "Pulsing tone, works without headphones")
+    }
+}
+
+@Composable
+private fun Badge(icon: Int, text: String) {
     Row(
         Modifier
             .clip(CircleShape)
@@ -492,8 +514,8 @@ private fun HeadphoneBadge() {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         val color = MaterialTheme.colorScheme.onSurfaceVariant
-        Icon(painterResource(R.drawable.ic_headphones), null, Modifier.size(16.dp), tint = color)
-        Text("Headphones required for binaural effect", color = color, style = MaterialTheme.typography.labelMedium)
+        Icon(painterResource(icon), null, Modifier.size(16.dp), tint = color)
+        Text(text, color = color, style = MaterialTheme.typography.labelMedium)
     }
 }
 

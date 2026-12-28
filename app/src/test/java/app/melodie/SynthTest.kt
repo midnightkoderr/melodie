@@ -52,6 +52,39 @@ class SynthTest {
     }
 
     @Test
+    fun `speaker mode pulses the carrier equally in both channels`() {
+        val synth = Synth().apply {
+            carrierHz = 200f
+            beatHz = 10f
+            toneVolume = 1f
+            pulsing = true
+            playing = true
+        }
+        synth.renderSeconds(0.5)
+        val audio = synth.renderSeconds(4.0)
+        val left = audio.channel(0)
+        val right = audio.channel(1)
+        assertTrue(left.indices.all { abs(left[it] - right[it]) < 0.001f })
+        // A full raised cosine pulse leaves half of the carrier and a quarter in each sideband.
+        assertEquals(0.2, left.amplitudeAt(200.0), 0.01)
+        assertEquals(0.1, left.amplitudeAt(190.0), 0.01)
+        assertEquals(0.1, left.amplitudeAt(210.0), 0.01)
+    }
+
+    @Test
+    fun `switching between headphones and speaker does not click`() {
+        val synth = Synth().apply { carrierHz = 500f; beatHz = 40f; toneVolume = 1f; playing = true }
+        synth.renderSeconds(0.5)
+        val limit = 0.4 * 2 * PI * 540 / SAMPLE_RATE * 1.05 + 0.003
+        repeat(100) {
+            synth.pulsing = !synth.pulsing
+            val audio = synth.renderSeconds(0.03)
+            assertTrue(audio.channel(0).maxStep() < limit)
+            assertTrue(audio.channel(1).maxStep() < limit)
+        }
+    }
+
+    @Test
     fun `frequency and volume changes do not click`() {
         val synth = Synth().apply { carrierHz = 500f; beatHz = 40f; toneVolume = 1f; playing = true }
         synth.renderSeconds(0.5)

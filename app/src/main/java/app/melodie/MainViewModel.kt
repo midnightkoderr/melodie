@@ -53,6 +53,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Picking a preset also switches the binaural beat on. */
     fun selectBrainwave(hz: Float) = updateMix { it.copy(beatHz = hz.coerceIn(BEAT_RANGE)).withTone(true) }
     fun setToneVolume(volume: Float) = updateMix { it.copy(toneVolume = volume) }
+    fun setToneMode(mode: ToneMode) = updateMix { it.copy(toneMode = mode) }
     fun setNoiseType(type: NoiseType) = updateMix { it.withNoise(type) }
     fun setNoiseVolume(volume: Float) = updateMix { it.copy(noiseVolume = volume) }
 
