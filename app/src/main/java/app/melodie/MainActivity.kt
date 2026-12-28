@@ -233,7 +233,7 @@ private fun MelodieScreen(viewModel: MainViewModel = viewModel()) {
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
-                Tab.TONES -> TonesTab(settings, viewModel, play, onDeleteMix = { mixToDelete = it })
+                Tab.TONES -> TonesTab(settings, viewModel, playback.isPlaying, play, onDeleteMix = { mixToDelete = it })
                 Tab.AMBIENT -> AmbientTab(settings, viewModel, play, onDeleteMix = { mixToDelete = it })
                 Tab.SETTINGS -> SettingsTab(settings, viewModel, onShowCredits = { showCredits = true })
             }
@@ -387,6 +387,7 @@ private fun noiseName(type: NoiseType): String = type.name.lowercase().replaceFi
 private fun TonesTab(
     settings: AppSettings,
     viewModel: MainViewModel,
+    isPlaying: Boolean,
     onPlay: () -> Unit,
     onDeleteMix: (SavedMix) -> Unit,
 ) {
@@ -413,11 +414,17 @@ private fun TonesTab(
             val selected = findBrainwave(mix.beatHz)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Brainwaves.forEach {
+                    val isSelected = mix.toneEnabled && it == selected
                     FilterChip(
-                        selected = mix.toneEnabled && it == selected,
+                        selected = isSelected,
                         onClick = {
-                            viewModel.selectBrainwave(it.hz)
-                            onPlay()
+                            // A second tap stops the beat. It stays selected, so a third tap resumes it.
+                            if (isSelected && isPlaying) {
+                                viewModel.pause()
+                            } else {
+                                viewModel.selectBrainwave(it.hz)
+                                onPlay()
+                            }
                         },
                         label = { Text("${it.name} · ${formatHz(it.hz)}") },
                     )
