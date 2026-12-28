@@ -613,6 +613,8 @@ private fun SaveMixDialog(existing: List<SavedMix>, onSave: (String) -> Unit, on
 
 @Composable
 private fun SettingsTab(viewModel: MainViewModel, onShowCredits: () -> Unit) {
+    val context = LocalContext.current
+    val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
     val exporter = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri -> uri?.let(viewModel::exportTo) }
@@ -639,6 +641,12 @@ private fun SettingsTab(viewModel: MainViewModel, onShowCredits: () -> Unit) {
             SettingsRow(R.drawable.ic_info, "Audio credits & FOSS licenses", "Who made the sounds", onShowCredits)
             Text(
                 "Melodie works fully offline. It has no network permission and collects nothing.",
+                Modifier.padding(top = 8.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Text(
+                "Version $version",
                 Modifier.padding(top = 8.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
