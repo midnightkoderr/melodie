@@ -14,8 +14,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // major * 10000 + minor * 100 + patch
-        versionCode = 10201
-        versionName = "1.2.1"
+        versionCode = 10202
+        versionName = "1.2.2"
     }
 
     // CI passes -PabiSplits to get one APK per ABI. Other builds make a single APK for every device.
