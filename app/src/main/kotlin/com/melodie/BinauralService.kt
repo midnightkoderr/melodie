@@ -1,4 +1,4 @@
-package app.melodie
+package com.melodie
 
 import android.app.Notification
 import android.app.NotificationChannel

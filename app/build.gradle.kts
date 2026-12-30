@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "app.melodie"
+    namespace = "com.melodie"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }

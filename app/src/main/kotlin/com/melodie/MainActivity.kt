@@ -1,4 +1,4 @@
-package app.melodie
+package com.melodie
 
 import android.Manifest
 import android.content.ActivityNotFoundException

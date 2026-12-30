@@ -1,4 +1,4 @@
-package app.melodie
+package com.melodie
 
 import android.content.ContentResolver
 import android.content.Context

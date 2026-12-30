@@ -1,4 +1,4 @@
-package app.melodie
+package com.melodie
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.RawRes

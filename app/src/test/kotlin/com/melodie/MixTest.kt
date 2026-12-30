@@ -1,4 +1,4 @@
-package app.melodie
+package com.melodie
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

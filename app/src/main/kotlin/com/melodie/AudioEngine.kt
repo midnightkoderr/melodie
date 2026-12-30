@@ -1,4 +1,4 @@
-package app.melodie
+package com.melodie
 
 import android.media.AudioAttributes
 import android.media.AudioFormat

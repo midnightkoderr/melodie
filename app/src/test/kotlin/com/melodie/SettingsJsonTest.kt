@@ -1,4 +1,4 @@
-package app.melodie
+package com.melodie
 
 import org.json.JSONException
 import org.junit.Assert.assertEquals

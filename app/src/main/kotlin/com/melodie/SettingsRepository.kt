@@ -1,4 +1,4 @@
-package app.melodie
+package com.melodie
 
 import android.content.Context
 import android.util.Log
